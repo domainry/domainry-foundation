@@ -49,6 +49,8 @@ func TestHostOwnsOneOpsMetricsRoute(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
+	_, finishLibrary := telemetry.StartLibraryOperation(t.Context(), telemetry.LibraryTools, "invoke")
+	finishLibrary(telemetry.LibraryOutcomeSuccess)
 	if err := host.RegisterMetricsProvider(MetricsProviderFunc(func(context.Context, io.Writer) error { return nil })); err == nil {
 		t.Fatal("duplicate metrics provider accepted")
 	}
@@ -66,7 +68,7 @@ func TestHostOwnsOneOpsMetricsRoute(t *testing.T) {
 		if response.Code != test.status {
 			t.Fatalf("listener=%s status=%d body=%s", test.listener, response.Code, response.Body.String())
 		}
-		if test.status == http.StatusOK && (response.Header().Get("Cache-Control") != "no-store" || response.Body.String() == "") {
+		if test.status == http.StatusOK && (response.Header().Get("Cache-Control") != "no-store" || !strings.Contains(response.Body.String(), "domainry_test_ready 1") || !strings.Contains(response.Body.String(), `domainry_library_operation_duration_seconds_count{library="tools",operation="invoke",outcome="success"}`)) {
 			t.Fatalf("listener=%s headers=%v body=%q", test.listener, response.Header(), response.Body.String())
 		}
 	}

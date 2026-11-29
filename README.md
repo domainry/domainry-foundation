@@ -23,7 +23,7 @@ Workflow, or other product-domain behavior.
 - `ratelimit`: storage-neutral decisions and a bounded process-local limiter.
 - `safehttp`: outbound HTTP destination validation with DNS and redirect enforcement.
 - `secrets`: secret providers, key rings, envelope encryption, and redaction.
-- `telemetry`: OpenTelemetry setup, HTTP/async trace propagation, bounded SQL metrics, and dynamically controlled boundary diagnostics.
+- `telemetry`: OpenTelemetry setup, HTTP/async trace propagation, bounded SQL and embedded-library metrics, and dynamically controlled boundary diagnostics.
 - `worker`: process lifecycle, durable worker contracts, retry, wakeup, and fair ordering.
 
 Application configuration, product branding, localization catalogs, product-domain
@@ -52,6 +52,15 @@ executable statement with driver arguments rendered as escaped SQL literals, plu
 argument types. Disable that switch when parameter values must not enter diagnostic
 logs. Adapter-specific instrumentation may permanently disable HTTP content capture
 for identity or credential boundaries even when the process policy enables it.
+
+Embedded libraries record code-owned operations through
+`telemetry.StartLibraryOperation`. The shared collector accepts only the
+bounded `foundation`, `connectors`, `tools`, and `orm` library identities and a
+fixed outcome vocabulary. `processhost` appends those metrics to the host's one
+ops `/metrics` response. A library must never open a listener, register itself
+as a service target, or use tenant/provider/tool/table identities as metric
+labels. ORM is a pure renderer/contract library; its generated SQL is observed
+only when the host executes it through Foundation's observed SQL driver.
 
 ## Development
 

@@ -75,6 +75,11 @@ func (host *Host) withMetrics(listenerGroup string, next http.Handler) http.Hand
 			http.Error(writer, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 			return
 		}
+		if _, err := io.WriteString(limited, telemetry.LibraryOpenMetrics(request.Context())); err != nil {
+			telemetry.RecordHTTPStatusError(writer, http.StatusServiceUnavailable, "metrics.collection_failed", err)
+			http.Error(writer, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+			return
+		}
 		writer.Header().Set("Cache-Control", "no-store")
 		writer.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		writer.WriteHeader(http.StatusOK)
