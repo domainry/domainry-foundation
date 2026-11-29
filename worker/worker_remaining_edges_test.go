@@ -63,10 +63,10 @@ func TestWorkerContractAndDependencyRemainingEdges(t *testing.T) {
 		t.Fatal(err)
 	}
 	dependencies := Dependencies{
-		Clock: workerClockStub{}, WorkerID: workerID, Jitter: fixedJitter(0), Control: NewController(),
+		Clock: workerClockStub{}, WorkerID: workerID, Jitter: fixedJitter(0), Control: NewController(DefaultConcurrencyLimit),
 		IDs: workerIDStub{}, Random: workerRandomStub{}, Faults: workerFaultStub{},
 	}
-	if !NewDependencies(workerID).Valid() || !dependencies.Valid() {
+	if !NewDependencies(workerID, DefaultConcurrencyLimit).Valid() || !dependencies.Valid() {
 		t.Fatal("complete dependencies rejected")
 	}
 	normalized := NormalizeDependencies(dependencies)
@@ -107,7 +107,7 @@ func TestControllerRemainingStateAndNilEdges(t *testing.T) {
 		t.Fatal("nil controller metrics missing stopped state")
 	}
 
-	controller := NewController()
+	controller := NewController(DefaultConcurrencyLimit)
 	controller.End()
 	if !controller.TryBegin() || !controller.TryBegin() || controller.WaitIdle(0) {
 		t.Fatal("busy controller reported idle")

@@ -12,23 +12,30 @@ type Controller struct {
 	mu       sync.Mutex
 	state    ShutdownState
 	inFlight int
+	limit    int
+	rejected uint64
 	idle     chan struct{}
 }
 
 type ControllerSnapshot struct {
-	State    ShutdownState `json:"state"`
-	InFlight int           `json:"in_flight"`
+	State         ShutdownState `json:"state"`
+	InFlight      int           `json:"in_flight"`
+	Limit         int           `json:"limit"`
+	RejectedTotal uint64        `json:"rejected_total"`
 }
 
 func (controller *Controller) OpenMetrics() string {
 	snapshot := controller.Snapshot()
-	return fmt.Sprintf("# HELP domainry_runtime_worker_controller_state Process worker claim admission state (1=current).\n# TYPE domainry_runtime_worker_controller_state gauge\ndomainry_runtime_worker_controller_state{state=\"%s\"} 1\n# HELP domainry_runtime_worker_controller_in_flight Worker ticks currently executing.\n# TYPE domainry_runtime_worker_controller_in_flight gauge\ndomainry_runtime_worker_controller_in_flight %d\n", snapshot.State, snapshot.InFlight)
+	return fmt.Sprintf("# HELP domainry_runtime_worker_controller_state Process worker claim admission state (1=current).\n# TYPE domainry_runtime_worker_controller_state gauge\ndomainry_runtime_worker_controller_state{state=\"%s\"} 1\n# HELP domainry_runtime_worker_controller_in_flight Worker ticks currently executing.\n# TYPE domainry_runtime_worker_controller_in_flight gauge\ndomainry_runtime_worker_controller_in_flight %d\n# HELP domainry_runtime_worker_controller_limit Configured process worker concurrency limit.\n# TYPE domainry_runtime_worker_controller_limit gauge\ndomainry_runtime_worker_controller_limit %d\n# HELP domainry_runtime_worker_controller_rejected_total Worker ticks rejected by process concurrency admission.\n# TYPE domainry_runtime_worker_controller_rejected_total counter\ndomainry_runtime_worker_controller_rejected_total %d\n", snapshot.State, snapshot.InFlight, snapshot.Limit, snapshot.RejectedTotal)
 }
 
-func NewController() *Controller {
+func NewController(concurrencyLimit int) *Controller {
+	if concurrencyLimit < 1 {
+		panic("worker concurrency limit must be positive")
+	}
 	idle := make(chan struct{})
 	close(idle)
-	return &Controller{state: ShutdownRunning, idle: idle}
+	return &Controller{state: ShutdownRunning, limit: concurrencyLimit, idle: idle}
 }
 
 func (controller *Controller) Snapshot() ControllerSnapshot {
@@ -37,7 +44,7 @@ func (controller *Controller) Snapshot() ControllerSnapshot {
 	}
 	controller.mu.Lock()
 	defer controller.mu.Unlock()
-	return ControllerSnapshot{State: controller.state, InFlight: controller.inFlight}
+	return ControllerSnapshot{State: controller.state, InFlight: controller.inFlight, Limit: controller.limit, RejectedTotal: controller.rejected}
 }
 
 func (controller *Controller) Pause() bool {
@@ -81,6 +88,10 @@ func (controller *Controller) TryBegin() bool {
 	controller.mu.Lock()
 	defer controller.mu.Unlock()
 	if !controller.state.AcceptsClaims() {
+		return false
+	}
+	if controller.inFlight >= controller.limit {
+		controller.rejected++
 		return false
 	}
 	if controller.inFlight == 0 {

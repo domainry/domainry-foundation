@@ -115,8 +115,10 @@ type Dependencies struct {
 	Faults   FaultInjector
 }
 
-func NewDependencies(workerID WorkerID) Dependencies {
-	return Dependencies{Clock: SystemClock{}, WorkerID: workerID, Jitter: RandomJitterSource{}, Control: NewController(), IDs: CryptoIdentifierGenerator{}, Random: CryptoRandomSource{}, Faults: NoopFaultInjector{}}
+const DefaultConcurrencyLimit = 64
+
+func NewDependencies(workerID WorkerID, concurrencyLimit int) Dependencies {
+	return Dependencies{Clock: SystemClock{}, WorkerID: workerID, Jitter: RandomJitterSource{}, Control: NewController(concurrencyLimit), IDs: CryptoIdentifierGenerator{}, Random: CryptoRandomSource{}, Faults: NoopFaultInjector{}}
 }
 
 func (dependencies Dependencies) Valid() bool {
@@ -134,7 +136,7 @@ func NormalizeDependencies(dependencies Dependencies) Dependencies {
 		dependencies.Jitter = RandomJitterSource{}
 	}
 	if dependencies.Control == nil {
-		dependencies.Control = NewController()
+		dependencies.Control = NewController(DefaultConcurrencyLimit)
 	}
 	if dependencies.IDs == nil {
 		dependencies.IDs = CryptoIdentifierGenerator{}
