@@ -180,26 +180,13 @@ func Initialize(ctx context.Context, cfg Config) (Shutdown, error) {
 	return provider.Shutdown, nil
 }
 
-// contextTraceIDGenerator lets an HTTP caller select the root trace ID through
-// X-Request-ID while retaining SDK-generated span IDs. Child spans always keep
-// the trace ID inherited from their parent context.
+// contextTraceIDGenerator creates random root trace IDs and span IDs. Remote
+// parentage is accepted only through W3C trace context; X-Request-ID never
+// selects or overrides a trace identity.
 type contextTraceIDGenerator struct{}
 
-func (contextTraceIDGenerator) NewIDs(ctx context.Context) (trace.TraceID, trace.SpanID) {
-	traceID, _ := ctx.Value(requestedTraceIDKey{}).(trace.TraceID)
-	if !traceID.IsValid() {
-		// Standalone/module boundaries may have already resolved X-Request-ID
-		// into requestcontext before the first local span is created. Reuse that
-		// value so a later client/use-case root span cannot silently fork the
-		// request into a different trace.
-		if normalized := requestcontext.NormalizeTraceID(requestcontext.RequestID(ctx)); normalized != "" {
-			traceID, _ = trace.TraceIDFromHex(normalized)
-		}
-	}
-	if !traceID.IsValid() {
-		traceID = newRandomTraceID()
-	}
-	return traceID, newRandomSpanID()
+func (contextTraceIDGenerator) NewIDs(context.Context) (trace.TraceID, trace.SpanID) {
+	return newRandomTraceID(), newRandomSpanID()
 }
 
 func (contextTraceIDGenerator) NewSpanID(context.Context, trace.TraceID) trace.SpanID {

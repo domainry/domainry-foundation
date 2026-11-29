@@ -28,6 +28,8 @@ type Host struct {
 	logger            *zap.Logger
 	shutdownTelemetry telemetry.Shutdown
 	stopDiagnosticLog func()
+	metricsMu         sync.RWMutex
+	metricsProvider   MetricsProvider
 	closeOnce         sync.Once
 	closeErr          error
 	started           atomic.Bool
@@ -112,7 +114,7 @@ func Open(ctx context.Context, config Config) (*Host, error) {
 }
 
 func (host *Host) Handler(listenerGroup string, next http.Handler) http.Handler {
-	return telemetry.HTTPServerMiddleware(telemetry.HTTPServerConfig{ListenerGroup: listenerGroup, TracerName: "domainry.process.http"}, next)
+	return telemetry.HTTPServerMiddleware(telemetry.HTTPServerConfig{ListenerGroup: listenerGroup, TracerName: "domainry.process.http"}, host.withMetrics(listenerGroup, next))
 }
 
 func (host *Host) Started(ctx context.Context, fields map[string]any) {

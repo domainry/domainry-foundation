@@ -61,13 +61,13 @@ func TestHTTPServerMiddlewareExtractsContextAndWritesOneTerminalEvent(t *testing
 	}
 }
 
-func TestHTTPServerMiddlewareUsesCallerRequestIDAsTraceID(t *testing.T) {
+func TestHTTPServerMiddlewareIgnoresCallerRequestIDForTraceIdentity(t *testing.T) {
 	provider := sdktrace.NewTracerProvider(sdktrace.WithIDGenerator(contextTraceIDGenerator{}))
 	previousProvider := otel.GetTracerProvider()
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() { _ = provider.Shutdown(context.Background()); otel.SetTracerProvider(previousProvider) })
 
-	const traceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	const callerRequestID = "4bf92f3577b34da6a3ce929d0e0e4736"
 	var observedRequestID, observedTraceID string
 	handler := HTTPServerMiddleware(HTTPServerConfig{TracerName: "test"}, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		observedRequestID = requestcontext.RequestID(request.Context())
@@ -75,11 +75,11 @@ func TestHTTPServerMiddlewareUsesCallerRequestIDAsTraceID(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	}))
 	request := httptest.NewRequest(http.MethodGet, "/probe", nil)
-	request.Header.Set(RequestIDHeader, traceID)
+	request.Header.Set(RequestIDHeader, callerRequestID)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
-	if observedRequestID != traceID || observedTraceID != traceID || response.Header().Get(RequestIDHeader) != traceID {
+	if observedRequestID == callerRequestID || observedTraceID == callerRequestID || observedRequestID == "" || observedRequestID != observedTraceID || response.Header().Get(RequestIDHeader) != observedTraceID {
 		t.Fatalf("request=%q trace=%q response=%q", observedRequestID, observedTraceID, response.Header().Get(RequestIDHeader))
 	}
 }
@@ -104,7 +104,7 @@ func TestHTTPServerMiddlewareGeneratesTraceIDWhenRequestIDIsAbsent(t *testing.T)
 	}
 }
 
-func TestHTTPServerMiddlewareKeepsCallerTraceAliasWhenTracingIsDisabled(t *testing.T) {
+func TestHTTPServerMiddlewareIgnoresCallerTraceAliasWhenTracingIsDisabled(t *testing.T) {
 	previousProvider := otel.GetTracerProvider()
 	otel.SetTracerProvider(nooptrace.NewTracerProvider())
 	t.Cleanup(func() { otel.SetTracerProvider(previousProvider) })
@@ -120,7 +120,7 @@ func TestHTTPServerMiddlewareKeepsCallerTraceAliasWhenTracingIsDisabled(t *testi
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
-	if observedRequestID != traceID || response.Header().Get(RequestIDHeader) != traceID {
+	if observedRequestID == traceID || observedRequestID == "" || response.Header().Get(RequestIDHeader) != observedRequestID {
 		t.Fatalf("request=%q response=%q", observedRequestID, response.Header().Get(RequestIDHeader))
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/domainry/domainry-foundation/requestcontext"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -18,7 +17,6 @@ import (
 )
 
 type httpClientOperationKey struct{}
-type requestedTraceIDKey struct{}
 
 // WithHTTPClientOperation attaches a bounded logical operation name to an
 // outbound request. It must be a source-owned constant, never a raw URL.
@@ -30,28 +28,14 @@ func WithHTTPClientOperation(ctx context.Context, operation string) context.Cont
 	return context.WithValue(ctx, httpClientOperationKey{}, operation)
 }
 
-// ExtractHTTPContext restores standard W3C trace and baggage context at an
-// inbound HTTP boundary. A valid X-Request-ID selects the same root trace ID;
-// business and durable-execution identities are not accepted from headers.
+// ExtractHTTPContext restores only standard W3C trace and baggage context at
+// an inbound HTTP boundary. X-Request-ID is a response/debug alias and never
+// selects or overrides trace identity.
 func ExtractHTTPContext(ctx context.Context, header http.Header) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(header))
-	requestID := requestcontext.NormalizeTraceID(header.Get(RequestIDHeader))
-	if requestID == "" {
-		return ctx
-	}
-	requestTraceID, _ := trace.TraceIDFromHex(requestID)
-	remote := trace.SpanContextFromContext(ctx)
-	if remote.IsValid() && remote.TraceID() == requestTraceID {
-		return ctx
-	}
-	// X-Request-ID is the caller-selected root trace ID. When it is present it
-	// wins over a conflicting traceparent so the process never exposes two
-	// different identities for the same request.
-	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
-	return context.WithValue(ctx, requestedTraceIDKey{}, requestTraceID)
+	return otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(header))
 }
 
 // InjectHTTPContext propagates standard W3C trace and baggage context plus the
@@ -62,8 +46,8 @@ func InjectHTTPContext(ctx context.Context, header http.Header) {
 		return
 	}
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(header))
-	if requestID := requestcontext.NormalizeTraceID(requestcontext.RequestID(ctx)); requestID != "" {
-		header.Set(RequestIDHeader, requestID)
+	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
+		header.Set(RequestIDHeader, spanContext.TraceID().String())
 	}
 }
 

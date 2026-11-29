@@ -18,8 +18,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// RequestIDHeader accepts or exposes the active trace ID. Callers may select
-// the root trace ID; when absent the process generates it.
+// RequestIDHeader exposes the active trace ID as a debugging alias. Incoming
+// values never select trace identity; W3C traceparent is authoritative.
 const RequestIDHeader = "X-Request-ID"
 
 // HTTPServerObservation is the bounded, payload-free terminal observation of
@@ -230,14 +230,11 @@ func HTTPServerMiddleware(config HTTPServerConfig, next http.Handler) http.Handl
 		// request_id is the public/API spelling of the active trace_id. It is not
 		// a second generated identity. W3C trace context carries the same trace
 		// across Domainry service hops; legacy providers translate it at adapters.
-		requestID := requestcontext.RequestID(ctx)
+		requestID := requestcontext.TraceID(ctx)
 		if requestID == "" {
-			requestID = requestcontext.NormalizeTraceID(request.Header.Get(RequestIDHeader))
-			if requestID == "" {
-				requestID = requestcontext.NewRequestID()
-			}
-			ctx = requestcontext.WithRequestID(ctx, requestID)
+			requestID = requestcontext.NewRequestID()
 		}
+		ctx = requestcontext.WithRequestID(ctx, requestID)
 		request = request.WithContext(ctx)
 		writer.Header().Set(RequestIDHeader, requestID)
 		recorder := &httpStatusRecorder{ResponseWriter: writer, status: http.StatusOK, capture: responseCapture}
