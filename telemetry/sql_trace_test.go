@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"context"
 	"database/sql/driver"
 	"fmt"
 	"io"
@@ -24,7 +25,7 @@ func TestSQLExecutionTraceRepresentsOneCallWithoutLiteralData(t *testing.T) {
 	base := &telemetryConn{valid: true}
 	connection := &observedConn{Conn: base, role: "runtime", metrics: NewSQLMetrics()}
 	query := "/* tenant=secret */ SELECT id FROM accounts WHERE email = 'alice@example.com' AND id = $1 LIMIT 25"
-	rows, err := connection.QueryContext(t.Context(), query, []driver.NamedValue{{Ordinal: 1, Value: "customer-secret"}})
+	rows, err := connection.QueryContext(sampledSQLParentContext(t.Context()), query, []driver.NamedValue{{Ordinal: 1, Value: "customer-secret"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestSQLExecutionTraceMarksFailedCallWithoutErrorText(t *testing.T) {
 
 	base := &telemetryConn{valid: true, err: fakeSQLError("password=do-not-export")}
 	connection := &observedConn{Conn: base, role: "runtime", metrics: NewSQLMetrics()}
-	_, _ = connection.ExecContext(t.Context(), "UPDATE accounts SET active = false WHERE id = 9", nil)
+	_, _ = connection.ExecContext(sampledSQLParentContext(t.Context()), "UPDATE accounts SET active = false WHERE id = 9", nil)
 	ended := recorder.Ended()
 	if len(ended) != 1 || ended[0].Status().Code != codes.Error || ended[0].Status().Description != "sql_error" {
 		t.Fatalf("failed SQL spans = %#v", ended)
@@ -73,6 +74,27 @@ func TestSQLExecutionTraceMarksFailedCallWithoutErrorText(t *testing.T) {
 	encoded := fmt.Sprint(traceAttributeMap(ended[0]))
 	if strings.Contains(encoded, "do-not-export") {
 		t.Fatalf("SQL error text leaked into span: %s", encoded)
+	}
+}
+
+func TestSQLExecutionTraceDoesNotManufactureRootTrace(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { _ = provider.Shutdown(t.Context()); otel.SetTracerProvider(previous) })
+
+	base := &telemetryConn{valid: true}
+	connection := &observedConn{Conn: base, role: "runtime", metrics: NewSQLMetrics()}
+	rows, err := connection.QueryContext(t.Context(), "SELECT id FROM polling_queue", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rows.Next(nil); err != io.EOF {
+		t.Fatalf("Next() error = %v, want EOF", err)
+	}
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("rootless SQL exported %d spans: %#v", len(spans), spans)
 	}
 }
 
@@ -95,4 +117,11 @@ func traceAttributeMap(span sdktrace.ReadOnlySpan) map[string]any {
 		result[string(pair.Key)] = pair.Value.AsInterface()
 	}
 	return result
+}
+
+func sampledSQLParentContext(ctx context.Context) context.Context {
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled, Remote: true})
+	return trace.ContextWithRemoteSpanContext(ctx, spanContext)
 }

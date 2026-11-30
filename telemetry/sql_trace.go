@@ -32,6 +32,14 @@ func startSQLExecutionTrace(ctx context.Context, role, query string) sqlExecutio
 	template := sanitizeSQLTraceTemplate(query)
 	operation := sqlOperation(template)
 	fingerprint := sqlTraceFingerprint(template)
+	execution := sqlExecutionTrace{ctx: ctx, operation: operation, template: template, fingerprint: fingerprint}
+	// SQL is supporting evidence for an already-owned HTTP, use-case or worker
+	// execution. Starting a root SQL span for startup migrations, empty worker
+	// polling or metrics collection would manufacture a business trace with no
+	// owner. Metrics and bounded diagnostic logs still observe those calls.
+	if !trace.SpanContextFromContext(ctx).IsValid() {
+		return execution
+	}
 	attributes := []attribute.KeyValue{
 		attribute.String("db.operation.name", operation),
 		attribute.String("domainry.db.role", boundedSQLRole(role)),
@@ -48,7 +56,9 @@ func startSQLExecutionTrace(ctx context.Context, role, query string) sqlExecutio
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attributes...),
 	)
-	return sqlExecutionTrace{ctx: spanCtx, span: span, operation: operation, template: template, fingerprint: fingerprint}
+	execution.ctx = spanCtx
+	execution.span = span
+	return execution
 }
 
 func (execution sqlExecutionTrace) finish(err error, output map[string]any) {
