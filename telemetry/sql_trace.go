@@ -43,6 +43,9 @@ func startSQLExecutionTrace(ctx context.Context, role, query string) sqlExecutio
 	attributes := []attribute.KeyValue{
 		attribute.String("db.operation.name", operation),
 		attribute.String("domainry.db.role", boundedSQLRole(role)),
+		attribute.String("domainry.operation.key", "sql."+operation),
+		attribute.String("domainry.operation.kind", "query"),
+		attribute.String("domainry.span.kind", "sql"),
 	}
 	if template != "" {
 		attributes = append(attributes,

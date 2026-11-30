@@ -327,7 +327,13 @@ func StartAsyncSpan(ctx context.Context, tracerName, spanName string, link Async
 
 func StartUseCase(ctx context.Context, name string, attributes ...attribute.KeyValue) (context.Context, trace.Span) {
 	name = strings.TrimSpace(name)
-	return otel.Tracer("github.com/domainry/domainry-foundation/telemetry").Start(ctx, name, trace.WithSpanKind(trace.SpanKindInternal), trace.WithAttributes(append([]attribute.KeyValue{attribute.String("application.use_case", name)}, attributes...)...))
+	base := []attribute.KeyValue{
+		attribute.String("application.use_case", name),
+		attribute.String("domainry.operation.key", name),
+		attribute.String("domainry.operation.kind", "execute"),
+		attribute.String("domainry.span.kind", "use_case"),
+	}
+	return otel.Tracer("github.com/domainry/domainry-foundation/telemetry").Start(ctx, name, trace.WithSpanKind(trace.SpanKindInternal), trace.WithAttributes(append(base, attributes...)...))
 }
 
 func EndUseCase(span trace.Span, err error, result string) {

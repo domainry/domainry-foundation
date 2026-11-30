@@ -3,9 +3,19 @@ package telemetry
 import (
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestLibraryMetricsAreBoundedAndProcessOwned(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { _ = provider.Shutdown(t.Context()); otel.SetTracerProvider(previous) })
+
 	metrics := NewLibraryMetrics(2)
 	ctx, finish := metrics.Start(t.Context(), LibraryTools, "invoke")
 	if ctx == nil {
@@ -32,5 +42,13 @@ func TestLibraryMetricsAreBoundedAndProcessOwned(t *testing.T) {
 		if strings.Contains(output, forbidden) {
 			t.Fatalf("unbounded label %q leaked into metrics", forbidden)
 		}
+	}
+	ended := recorder.Ended()
+	if len(ended) != 3 {
+		t.Fatalf("library spans=%d, want one per bounded operation", len(ended))
+	}
+	attributes := traceAttributeMap(ended[0])
+	if attributes["domainry.library"] != "tools" || attributes["domainry.operation.key"] != "library.tools.invoke" || attributes["domainry.operation.kind"] != "library" || attributes["domainry.span.kind"] != "library" {
+		t.Fatalf("library classification=%#v", attributes)
 	}
 }

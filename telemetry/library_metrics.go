@@ -83,7 +83,12 @@ func (metrics *LibraryMetrics) Start(ctx context.Context, library, operation str
 		ctx,
 		"library."+operation,
 		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(attribute.String("domainry.library", library), attribute.String("domainry.operation", operation)),
+		trace.WithAttributes(
+			attribute.String("domainry.library", library),
+			attribute.String("domainry.operation.key", "library."+library+"."+operation),
+			attribute.String("domainry.operation.kind", "library"),
+			attribute.String("domainry.span.kind", "library"),
+		),
 	)
 	started := time.Now()
 	var once sync.Once

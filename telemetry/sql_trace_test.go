@@ -49,6 +49,9 @@ func TestSQLExecutionTraceRepresentsOneCallWithoutLiteralData(t *testing.T) {
 	if fmt.Sprint(attributes["db.query.fingerprint"]) == "" || fmt.Sprint(attributes["db.operation.name"]) != "select" {
 		t.Fatalf("SQL identity attributes = %#v", attributes)
 	}
+	if attributes["domainry.operation.key"] != "sql.select" || attributes["domainry.operation.kind"] != "query" || attributes["domainry.span.kind"] != "sql" {
+		t.Fatalf("SQL classification = %#v", attributes)
+	}
 	encoded := fmt.Sprint(attributes)
 	for _, forbidden := range []string{"tenant=secret", "alice@example.com", "customer-secret"} {
 		if strings.Contains(encoded, forbidden) {

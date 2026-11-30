@@ -65,7 +65,7 @@ func TestInstrumentHTTPClientPropagatesOneTraceIdentity(t *testing.T) {
 	}
 	ctx = baggage.ContextWithBaggage(ctx, bag)
 	ctx, parent := provider.Tracer("test.runtime").Start(ctx, "runtime.use_case")
-	request, err := http.NewRequestWithContext(WithHTTPClientOperation(ctx, "notification.accept"), http.MethodPost, server.URL+"/saas/items?token=secret", nil)
+	request, err := http.NewRequestWithContext(WithHTTPClientDependency(ctx, "notification.accept", HTTPDependencyRemoteSDK), http.MethodPost, server.URL+"/saas/items?token=secret", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +95,13 @@ func TestInstrumentHTTPClientPropagatesOneTraceIdentity(t *testing.T) {
 	}
 	if clientSpan == nil || serverSpan == nil {
 		t.Fatalf("client/server spans missing: %#v", ended)
+	}
+	clientAttributes, serverAttributes := traceAttributeMap(clientSpan), traceAttributeMap(serverSpan)
+	if clientAttributes["domainry.operation.key"] != "notification.accept" || clientAttributes["domainry.operation.kind"] != "invoke" || clientAttributes["domainry.span.kind"] != "dependency" || clientAttributes["domainry.dependency.kind"] != "remote_sdk" {
+		t.Fatalf("client classification=%#v", clientAttributes)
+	}
+	if serverAttributes["domainry.operation.kind"] != "request" || serverAttributes["domainry.span.kind"] != "saas" {
+		t.Fatalf("server classification=%#v", serverAttributes)
 	}
 	if clientSpan.SpanContext().TraceID() != serverSpan.SpanContext().TraceID() || serverSpan.Parent().SpanID() != clientSpan.SpanContext().SpanID() {
 		t.Fatalf("trace parent mismatch client=%v server=%v server_parent=%v", clientSpan.SpanContext(), serverSpan.SpanContext(), serverSpan.Parent())
@@ -140,6 +147,12 @@ func TestHTTPPropagationOmitsBusinessCorrelationAndCreatesAttemptSpans(t *testin
 	ended := recorder.Ended()
 	if len(ended) != 2 || ended[0].SpanContext().SpanID() == ended[1].SpanContext().SpanID() {
 		t.Fatalf("attempt spans=%#v", ended)
+	}
+	for _, span := range ended {
+		attributes := traceAttributeMap(span)
+		if attributes["domainry.dependency.kind"] != "http" || attributes["domainry.span.kind"] != "dependency" {
+			t.Fatalf("default HTTP dependency classification=%#v", attributes)
+		}
 	}
 }
 

@@ -116,6 +116,10 @@ func TestUseCaseSpanExportsStableNameAndResultWithoutErrorText(t *testing.T) {
 	if len(ended) != 1 || ended[0].Name() != "record.create" || ended[0].Status().Description != "failed" {
 		t.Fatalf("span=%#v", ended)
 	}
+	attributes := traceAttributeMap(ended[0])
+	if attributes["domainry.operation.key"] != "record.create" || attributes["domainry.operation.kind"] != "execute" || attributes["domainry.span.kind"] != "use_case" {
+		t.Fatalf("use-case classification=%#v", attributes)
+	}
 	for _, event := range ended[0].Events() {
 		if strings.Contains(fmt.Sprint(event), "secret") {
 			t.Fatalf("error text leaked into span: %#v", event)

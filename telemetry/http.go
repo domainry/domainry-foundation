@@ -18,14 +18,48 @@ import (
 
 type httpClientOperationKey struct{}
 
+type httpClientOperation struct {
+	operation      string
+	dependencyKind HTTPDependencyKind
+}
+
+// HTTPDependencyKind is a closed, source-owned classification for outbound
+// HTTP calls. It never derives topology from a URL, hostname, or credential.
+type HTTPDependencyKind string
+
+const (
+	HTTPDependencyHTTP      HTTPDependencyKind = "http"
+	HTTPDependencyRemoteSDK HTTPDependencyKind = "remote_sdk"
+	HTTPDependencySaaS      HTTPDependencyKind = "saas"
+	HTTPDependencyExternal  HTTPDependencyKind = "external"
+)
+
 // WithHTTPClientOperation attaches a bounded logical operation name to an
 // outbound request. It must be a source-owned constant, never a raw URL.
 func WithHTTPClientOperation(ctx context.Context, operation string) context.Context {
+	return WithHTTPClientDependency(ctx, operation, HTTPDependencyHTTP)
+}
+
+// WithHTTPClientDependency attaches a bounded logical operation and a closed
+// dependency classification. Both values must be code-owned constants.
+func WithHTTPClientDependency(ctx context.Context, operation string, dependencyKind HTTPDependencyKind) context.Context {
 	operation = strings.TrimSpace(operation)
 	if ctx == nil || operation == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, httpClientOperationKey{}, operation)
+	if !validHTTPDependencyKind(dependencyKind) {
+		dependencyKind = HTTPDependencyHTTP
+	}
+	return context.WithValue(ctx, httpClientOperationKey{}, httpClientOperation{operation: operation, dependencyKind: dependencyKind})
+}
+
+func validHTTPDependencyKind(kind HTTPDependencyKind) bool {
+	switch kind {
+	case HTTPDependencyHTTP, HTTPDependencyRemoteSDK, HTTPDependencySaaS, HTTPDependencyExternal:
+		return true
+	default:
+		return false
+	}
 }
 
 // ExtractHTTPContext restores only standard W3C trace and baggage context at
@@ -66,7 +100,11 @@ func StartHTTPServerSpan(ctx context.Context, header http.Header, tracerName, op
 	}
 	return otel.Tracer(tracerName).Start(ctx, operation,
 		trace.WithSpanKind(trace.SpanKindServer),
-		trace.WithAttributes(attribute.String("http.request.method", strings.TrimSpace(method))),
+		trace.WithAttributes(
+			attribute.String("http.request.method", strings.TrimSpace(method)),
+			attribute.String("domainry.operation.kind", "request"),
+			attribute.String("domainry.span.kind", "saas"),
+		),
 	)
 }
 
@@ -86,17 +124,27 @@ func (transport HTTPTransport) RoundTrip(request *http.Request) (*http.Response,
 	if request == nil {
 		return base.RoundTrip(request)
 	}
-	operation, _ := request.Context().Value(httpClientOperationKey{}).(string)
-	operation = strings.TrimSpace(operation)
+	logical, _ := request.Context().Value(httpClientOperationKey{}).(httpClientOperation)
+	operation := strings.TrimSpace(logical.operation)
 	if operation == "" {
 		operation = "http.client"
+	}
+	dependencyKind := logical.dependencyKind
+	if !validHTTPDependencyKind(dependencyKind) {
+		dependencyKind = HTTPDependencyHTTP
 	}
 	tracerName := strings.TrimSpace(transport.TracerName)
 	if tracerName == "" {
 		tracerName = "github.com/domainry/domainry-foundation/telemetry/http"
 	}
-	attributes := []attribute.KeyValue{attribute.String("http.request.method", request.Method)}
-	attributes = append(attributes, attribute.String("http.route", operation))
+	attributes := []attribute.KeyValue{
+		attribute.String("http.request.method", request.Method),
+		attribute.String("http.route", operation),
+		attribute.String("domainry.operation.key", operation),
+		attribute.String("domainry.operation.kind", "invoke"),
+		attribute.String("domainry.span.kind", "dependency"),
+		attribute.String("domainry.dependency.kind", string(dependencyKind)),
+	}
 	if request.URL != nil {
 		if host := strings.TrimSpace(request.URL.Hostname()); host != "" {
 			attributes = append(attributes, attribute.String("server.address", host))
