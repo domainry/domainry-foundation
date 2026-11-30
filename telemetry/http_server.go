@@ -15,6 +15,7 @@ import (
 	"github.com/domainry/domainry-foundation/requestcontext"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
 
@@ -222,7 +223,9 @@ func HTTPServerMiddleware(config HTTPServerConfig, next http.Handler) http.Handl
 			}
 		}
 		routeState := &httpRouteState{}
-		ctx := context.WithValue(ExtractHTTPContext(request.Context(), request.Header), httpRouteStateKey{}, routeState)
+		ctx := ExtractHTTPContext(request.Context(), request.Header)
+		ctx = suppressProbeTrace(ctx, request)
+		ctx = context.WithValue(ctx, httpRouteStateKey{}, routeState)
 		ctx = requestcontext.WithWorkspaceID(ctx, strings.TrimSpace(request.Header.Get("X-Workspace-ID")))
 		ctx = requestcontext.WithActorID(ctx, strings.TrimSpace(request.Header.Get("X-User-ID")))
 		ctx, span := StartHTTPServerSpan(ctx, nil, config.TracerName, "HTTP "+request.Method, request.Method)
@@ -399,5 +402,26 @@ func isSuccessfulProbeRoute(route string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// suppressProbeTrace installs a valid unsampled parent for fixed operational
+// endpoints before the server span starts. The process tracer uses a
+// parent-based sampler, so SQL and other child instrumentation executed while
+// collecting /metrics cannot escape as independent root traces. Metrics and
+// probe failures remain observable through their source-owned metrics and
+// terminal access logs; Tempo is reserved for business execution evidence.
+func suppressProbeTrace(ctx context.Context, request *http.Request) context.Context {
+	if request == nil || request.URL == nil {
+		return ctx
+	}
+	switch request.URL.Path {
+	case "/live", "/ready", "/metrics":
+		spanContext := trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID: newRandomTraceID(), SpanID: newRandomSpanID(), Remote: true,
+		})
+		return trace.ContextWithRemoteSpanContext(ctx, spanContext)
+	default:
+		return ctx
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/domainry/domainry-foundation/requestcontext"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	nooptrace "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -101,6 +102,34 @@ func TestHTTPServerMiddlewareGeneratesTraceIDWhenRequestIDIsAbsent(t *testing.T)
 
 	if requestcontext.NormalizeTraceID(observedRequestID) == "" || observedRequestID != observedTraceID || response.Header().Get(RequestIDHeader) != observedTraceID {
 		t.Fatalf("generated request=%q trace=%q response=%q", observedRequestID, observedTraceID, response.Header().Get(RequestIDHeader))
+	}
+}
+
+func TestHTTPServerMiddlewareDoesNotExportProbeOrProbeChildSpans(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	previousProvider := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()); otel.SetTracerProvider(previousProvider) })
+
+	handler := HTTPServerMiddleware(HTTPServerConfig{TracerName: "test"}, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, child := StartUseCase(request.Context(), "metrics.collect")
+		child.End()
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	request.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status=%d", response.Code)
+	}
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("probe exported %d spans: %#v", len(spans), spans)
+	}
+	if requestcontext.NormalizeTraceID(response.Header().Get(RequestIDHeader)) == "" {
+		t.Fatalf("probe response request id=%q", response.Header().Get(RequestIDHeader))
 	}
 }
 
