@@ -83,15 +83,15 @@ func init() {
 	activeDiagnosticPolicy.Store(snapshot)
 }
 
-// DefaultDiagnosticLogPolicy records every supported boundary and executable
-// SQL statement. HTTP content remains opt-in until a process or generated
-// product explicitly enables its bounded, redacted capture.
+// DefaultDiagnosticLogPolicy records every supported boundary without request
+// payloads or SQL text. Content capture remains an explicit, bounded diagnostic
+// mode so normal process logs are safe to forward to a shared log backend.
 func DefaultDiagnosticLogPolicy() DiagnosticLogPolicy {
 	return DiagnosticLogPolicy{
 		Enabled:                     true,
 		Features:                    append([]string(nil), diagnosticFeatures...),
 		HTTPContent:                 false,
-		SQLStatement:                true,
+		SQLStatement:                false,
 		MaxContentBytes:             defaultDiagnosticContentBytes,
 		DependencySuccessSampleRate: defaultDependencySuccessRate,
 		DependencySlowMilliseconds:  defaultDependencySlowMS,

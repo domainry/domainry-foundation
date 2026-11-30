@@ -562,20 +562,22 @@ func recordSQLExecution(ctx context.Context, role, query string, arguments []sql
 	}
 	template := sanitizeSQLTraceTemplate(query)
 	operation := sqlOperation(template)
-	if template != "" {
-		input["statement_template"] = template
-		input["statement_fingerprint"] = sqlTraceFingerprint(template)
-	}
 	policy := currentDiagnosticPolicy()
-	statement := strings.TrimSpace(renderExecutableSQL(query, arguments))
-	if policy.SQLStatement && statement != "" {
-		input["statement_bytes"] = len(statement)
-		if len(statement) <= policy.MaxContentBytes {
-			input["statement"] = statement
-		} else {
-			digest := sha256.Sum256([]byte(statement))
-			input["statement_sha256"] = hex.EncodeToString(digest[:])
-			input["statement_omitted"] = "size_limit"
+	if policy.SQLStatement {
+		if template != "" {
+			input["statement_template"] = template
+			input["statement_fingerprint"] = sqlTraceFingerprint(template)
+		}
+		statement := strings.TrimSpace(renderExecutableSQL(query, arguments))
+		if statement != "" {
+			input["statement_bytes"] = len(statement)
+			if len(statement) <= policy.MaxContentBytes {
+				input["statement"] = statement
+			} else {
+				digest := sha256.Sum256([]byte(statement))
+				input["statement_sha256"] = hex.EncodeToString(digest[:])
+				input["statement_omitted"] = "size_limit"
+			}
 		}
 	}
 	RecordDependencyCall(ctx, DependencyCall{

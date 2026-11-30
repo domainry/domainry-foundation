@@ -265,6 +265,40 @@ func TestObservedSQLLogsExecutableStatementAndResult(t *testing.T) {
 	}
 }
 
+func TestObservedSQLDoesNotLogStatementIdentityWhenDisabled(t *testing.T) {
+	restoreDiagnosticPolicy(t)
+	if err := ConfigureDiagnosticLogging(DiagnosticLogPolicy{
+		Enabled: true, Features: []string{DiagnosticFeatureSQL}, SQLStatement: false, MaxContentBytes: 2048,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	core, observed := observer.New(zapcore.InfoLevel)
+	previousLogger := zap.L()
+	zap.ReplaceGlobals(zap.New(core))
+	t.Cleanup(func() { zap.ReplaceGlobals(previousLogger) })
+	base := &telemetryConn{valid: true}
+	connection := &observedConn{Conn: base, role: "runtime", metrics: NewSQLMetrics()}
+	query := `UPDATE accounts SET display_name = ? WHERE id = ?`
+	if _, err := connection.ExecContext(t.Context(), query, []driver.NamedValue{{Ordinal: 1, Value: "visible-name"}, {Ordinal: 2, Value: "secret-id"}}); err != nil {
+		t.Fatal(err)
+	}
+	entries := observed.FilterMessage("dependency_call").All()
+	if len(entries) != 1 {
+		t.Fatalf("events=%#v", observed.All())
+	}
+	diagnostic := toJSON(entries[0].ContextMap())
+	for _, forbidden := range []string{"UPDATE accounts", "display_name", "visible-name", "secret-id", "statement_template", "statement_fingerprint", "statement_sha256"} {
+		if strings.Contains(diagnostic, forbidden) {
+			t.Fatalf("disabled SQL content leaked %q: %s", forbidden, diagnostic)
+		}
+	}
+	for _, required := range []string{`"operation":"update"`, `"argument_count":2`, `"argument_types"`, `"rows_affected"`} {
+		if !strings.Contains(diagnostic, required) {
+			t.Fatalf("bounded SQL evidence missing %q: %s", required, diagnostic)
+		}
+	}
+}
+
 func restoreDiagnosticPolicy(t *testing.T) {
 	t.Helper()
 	previous := CurrentDiagnosticLogPolicy()
