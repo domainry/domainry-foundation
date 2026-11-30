@@ -580,9 +580,29 @@ func recordSQLExecution(ctx context.Context, role, query string, arguments []sql
 			}
 		}
 	}
+	logOutput := output
+	if !policy.SQLStatement {
+		logOutput = boundedSQLDiagnosticOutput(output)
+	}
 	RecordDependencyCall(ctx, DependencyCall{
 		Feature: DiagnosticFeatureSQL, Dependency: "database." + boundedSQLRole(role), Operation: operation, Input: input,
-	}, DependencyResult{Output: output, Err: err}, time.Since(started))
+	}, DependencyResult{Output: logOutput, Err: err}, time.Since(started))
+}
+
+func boundedSQLDiagnosticOutput(output map[string]any) map[string]any {
+	if len(output) == 0 {
+		return nil
+	}
+	bounded := make(map[string]any, 3)
+	for _, key := range []string{"rows_affected", "row_count", "complete"} {
+		if value, ok := output[key]; ok {
+			bounded[key] = value
+		}
+	}
+	if len(bounded) == 0 {
+		return nil
+	}
+	return bounded
 }
 
 func recordSQLTransaction(ctx context.Context, role, operation string, started time.Time, err error) {

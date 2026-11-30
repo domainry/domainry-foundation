@@ -299,6 +299,25 @@ func TestObservedSQLDoesNotLogStatementIdentityWhenDisabled(t *testing.T) {
 	}
 }
 
+func TestDisabledSQLContentDropsResultColumnNames(t *testing.T) {
+	output := boundedSQLDiagnosticOutput(map[string]any{
+		"columns":   []string{"payload_json", "credential_hash"},
+		"row_count": 2,
+		"complete":  true,
+	})
+	diagnostic := toJSON(output)
+	for _, forbidden := range []string{"columns", "payload_json", "credential_hash"} {
+		if strings.Contains(diagnostic, forbidden) {
+			t.Fatalf("disabled SQL result identity leaked %q: %s", forbidden, diagnostic)
+		}
+	}
+	for _, required := range []string{`"row_count":2`, `"complete":true`} {
+		if !strings.Contains(diagnostic, required) {
+			t.Fatalf("bounded SQL result evidence missing %q: %s", required, diagnostic)
+		}
+	}
+}
+
 func restoreDiagnosticPolicy(t *testing.T) {
 	t.Helper()
 	previous := CurrentDiagnosticLogPolicy()
