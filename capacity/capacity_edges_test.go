@@ -19,7 +19,7 @@ func TestControllerEdgeDecisionsAndSafeRelease(t *testing.T) {
 		t.Fatalf("cancelled acquisition: lease=%v decision=%+v", lease, decision)
 	}
 
-	controller.release(Request{WorkspaceID: "missing", UseCase: "missing", Retry: true})
+	controller.release(Request{TenantID: "missing", UseCase: "missing", Retry: true})
 	if controller.global != 0 || controller.retries != 0 {
 		t.Fatalf("empty release changed counters: %+v", controller.Snapshot())
 	}
@@ -48,37 +48,37 @@ func TestControllerRateAndStateCapacityDecisions(t *testing.T) {
 	}{
 		{
 			name:   "global in flight",
-			limits: Limits{GlobalInFlight: 1, WorkspaceInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, WorkspaceRate: 10, UseCaseRate: 10},
-			first:  Request{WorkspaceID: "one", UseCase: "one", Essential: true},
-			second: Request{WorkspaceID: "two", UseCase: "two", Essential: true},
+			limits: Limits{GlobalInFlight: 1, TenantInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, TenantRate: 10, UseCaseRate: 10},
+			first:  Request{TenantID: "one", UseCase: "one", Essential: true},
+			second: Request{TenantID: "two", UseCase: "two", Essential: true},
 			code:   "capacity.process_overloaded",
 		},
 		{
 			name:   "global rate",
-			limits: Limits{GlobalInFlight: 10, WorkspaceInFlight: 10, UseCaseInFlight: 10, GlobalRate: 1, WorkspaceRate: 10, UseCaseRate: 10},
-			first:  Request{WorkspaceID: "one", UseCase: "one"},
-			second: Request{WorkspaceID: "two", UseCase: "two"},
+			limits: Limits{GlobalInFlight: 10, TenantInFlight: 10, UseCaseInFlight: 10, GlobalRate: 1, TenantRate: 10, UseCaseRate: 10},
+			first:  Request{TenantID: "one", UseCase: "one"},
+			second: Request{TenantID: "two", UseCase: "two"},
 			code:   "capacity.process_rate_exceeded",
 		},
 		{
 			name:   "use case in flight",
-			limits: Limits{GlobalInFlight: 10, WorkspaceInFlight: 10, UseCaseInFlight: 1, GlobalRate: 10, WorkspaceRate: 10, UseCaseRate: 10},
-			first:  Request{WorkspaceID: "one", UseCase: "shared"},
-			second: Request{WorkspaceID: "two", UseCase: "shared"},
+			limits: Limits{GlobalInFlight: 10, TenantInFlight: 10, UseCaseInFlight: 1, GlobalRate: 10, TenantRate: 10, UseCaseRate: 10},
+			first:  Request{TenantID: "one", UseCase: "shared"},
+			second: Request{TenantID: "two", UseCase: "shared"},
 			code:   "capacity.use_case_overloaded",
 		},
 		{
 			name:   "use case rate",
-			limits: Limits{GlobalInFlight: 10, WorkspaceInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, WorkspaceRate: 10, UseCaseRate: 1},
-			first:  Request{WorkspaceID: "one", UseCase: "shared"},
-			second: Request{WorkspaceID: "two", UseCase: "shared"},
+			limits: Limits{GlobalInFlight: 10, TenantInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, TenantRate: 10, UseCaseRate: 1},
+			first:  Request{TenantID: "one", UseCase: "shared"},
+			second: Request{TenantID: "two", UseCase: "shared"},
 			code:   "capacity.use_case_rate_exceeded",
 		},
 		{
 			name:   "use case state limit",
-			limits: Limits{GlobalInFlight: 10, WorkspaceInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, WorkspaceRate: 10, UseCaseRate: 10, MaxUseCaseStates: 1},
-			first:  Request{WorkspaceID: "one", UseCase: "one"},
-			second: Request{WorkspaceID: "one", UseCase: "two"},
+			limits: Limits{GlobalInFlight: 10, TenantInFlight: 10, UseCaseInFlight: 10, GlobalRate: 10, TenantRate: 10, UseCaseRate: 10, MaxUseCaseStates: 1},
+			first:  Request{TenantID: "one", UseCase: "one"},
+			second: Request{TenantID: "one", UseCase: "two"},
 			code:   "capacity.use_case_state_exhausted",
 		},
 	}
@@ -147,9 +147,9 @@ func TestControllerStateTransitionsAndLimitNormalization(t *testing.T) {
 	}
 
 	valid := normalizeLimits(Limits{
-		GlobalInFlight: 1, WorkspaceInFlight: 1, UseCaseInFlight: 1, RetryInFlight: 1,
-		GlobalRate: 1, WorkspaceRate: 1, UseCaseRate: 1, RateWindow: time.Second,
-		MaxWorkspaceStates: 1, MaxUseCaseStates: 1, WorkspaceStateTTL: time.Second,
+		GlobalInFlight: 1, TenantInFlight: 1, UseCaseInFlight: 1, RetryInFlight: 1,
+		GlobalRate: 1, TenantRate: 1, UseCaseRate: 1, RateWindow: time.Second,
+		MaxTenantStates: 1, MaxUseCaseStates: 1, TenantStateTTL: time.Second,
 		DegradedRatio: .8, RecoveryRatio: .6, RetryAfter: time.Second,
 	})
 	if valid.DegradedRatio != .8 || valid.RecoveryRatio != .6 {

@@ -65,7 +65,7 @@ func (s *CleanupService) Reconcile(ctx context.Context, owner, kind string, now 
 		if value.ExpiresAt.IsZero() || now.Before(value.ExpiresAt) {
 			continue
 		}
-		changed, err := s.artifacts.Transition(ctx, value.WorkspaceID, value.ArtifactID, StatusAvailable, StatusExpired, value.ScanStatus, now)
+		changed, err := s.artifacts.Transition(ctx, value.TenantID, value.ArtifactID, StatusAvailable, StatusExpired, value.ScanStatus, now)
 		if err != nil {
 			return result, err
 		}
@@ -85,10 +85,10 @@ func (s *CleanupService) Reconcile(ctx context.Context, owner, kind string, now 
 			return result, err
 		}
 		result.Scanned++
-		if err := s.content.Delete(ctx, value.WorkspaceID, value.StorageReference); err != nil && !errors.Is(err, ErrContentNotFound) {
+		if err := s.content.Delete(ctx, value.TenantID, value.StorageReference); err != nil && !errors.Is(err, ErrContentNotFound) {
 			return result, err
 		}
-		changed, err := s.artifacts.Transition(ctx, value.WorkspaceID, value.ArtifactID, value.Status, StatusDeleted, value.ScanStatus, now)
+		changed, err := s.artifacts.Transition(ctx, value.TenantID, value.ArtifactID, value.Status, StatusDeleted, value.ScanStatus, now)
 		if err != nil {
 			return result, err
 		}
@@ -96,7 +96,7 @@ func (s *CleanupService) Reconcile(ctx context.Context, owner, kind string, now 
 			result.Deleted++
 			continue
 		}
-		current, found, err := s.artifacts.ByID(ctx, value.WorkspaceID, value.ArtifactID)
+		current, found, err := s.artifacts.ByID(ctx, value.TenantID, value.ArtifactID)
 		if err != nil {
 			return result, err
 		}

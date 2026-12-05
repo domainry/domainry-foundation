@@ -35,7 +35,7 @@ type SucceededReceipt struct {
 type SucceededRecord struct {
 	ID                 int64
 	OperationID        string
-	WorkspaceID        string
+	TenantID           string
 	Owner              string
 	Kind               string
 	ActionKey          string
@@ -53,19 +53,19 @@ type SucceededRecord struct {
 	CompletedAt        string
 }
 
-func LoadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, idempotencyKey string) (SucceededReceipt, bool, error) {
-	return loadSucceeded(ctx, queryer, renderer, workspaceID, owner, kind, idempotencyKey, "", false)
+func LoadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, idempotencyKey string) (SucceededReceipt, bool, error) {
+	return loadSucceeded(ctx, queryer, renderer, tenantID, owner, kind, idempotencyKey, "", false)
 }
 
-func LoadSucceededReferenced(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, idempotencyKey string) (SucceededReceipt, bool, error) {
-	return loadSucceeded(ctx, queryer, renderer, workspaceID, owner, kind, idempotencyKey, "", true)
+func LoadSucceededReferenced(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, idempotencyKey string) (SucceededReceipt, bool, error) {
+	return loadSucceeded(ctx, queryer, renderer, tenantID, owner, kind, idempotencyKey, "", true)
 }
 
-func LoadSucceededByID(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, id string) (SucceededReceipt, bool, error) {
-	return loadSucceeded(ctx, queryer, renderer, workspaceID, owner, kind, "", id, true)
+func LoadSucceededByID(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, id string) (SucceededReceipt, bool, error) {
+	return loadSucceeded(ctx, queryer, renderer, tenantID, owner, kind, "", id, true)
 }
 
-func loadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, idempotencyKey, id string, withReference bool) (SucceededReceipt, bool, error) {
+func loadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, idempotencyKey, id string, withReference bool) (SucceededReceipt, bool, error) {
 	columns := []string{"id", "operation_id", "resource_id", "request_fingerprint", "requested_by"}
 	if withReference {
 		columns = append(columns, "reference")
@@ -81,7 +81,7 @@ func loadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Ren
 	} else {
 		predicates = append(predicates, query.Equal("idempotency_key", strings.TrimSpace(idempotencyKey)))
 	}
-	statement, arguments, err := query.NewWorkspaceSelectBuilder(renderer, TableName, strings.TrimSpace(workspaceID)).
+	statement, arguments, err := query.NewTenantSelectBuilder(renderer, TableName, strings.TrimSpace(tenantID)).
 		Columns(columns...).Where(query.And(predicates...)).Limit(1).Build()
 	if err != nil {
 		return SucceededReceipt{}, false, err
@@ -89,7 +89,7 @@ func loadSucceeded(ctx context.Context, queryer Queryer, renderer ormdialect.Ren
 	return scanSucceededReceipt(queryer.QueryRowContext(ctx, statement, arguments...), withReference)
 }
 
-func UpdateSucceededResult(ctx context.Context, execer Execer, renderer ormdialect.Renderer, workspaceID, owner, kind, id string, previous, next json.RawMessage, updatedAt string) (bool, error) {
+func UpdateSucceededResult(ctx context.Context, execer Execer, renderer ormdialect.Renderer, tenantID, owner, kind, id string, previous, next json.RawMessage, updatedAt string) (bool, error) {
 	if !json.Valid(previous) || !json.Valid(next) || strings.TrimSpace(updatedAt) == "" {
 		return false, fmt.Errorf("shared operation result update is invalid")
 	}
@@ -97,7 +97,7 @@ func UpdateSucceededResult(ctx context.Context, execer Execer, renderer ormdiale
 	if err != nil {
 		return false, err
 	}
-	statement, arguments, err := query.NewWorkspaceUpdateBuilder(renderer, TableName, strings.TrimSpace(workspaceID)).
+	statement, arguments, err := query.NewTenantUpdateBuilder(renderer, TableName, strings.TrimSpace(tenantID)).
 		Set("result_json", string(next)).Set("updated_at", updatedAtMillis).
 		Where(query.And(
 			query.Equal("system_purpose", ""), query.Equal("owner", strings.TrimSpace(owner)),
@@ -116,7 +116,7 @@ func UpdateSucceededResult(ctx context.Context, execer Execer, renderer ormdiale
 }
 
 func InsertSucceeded(ctx context.Context, execer Execer, renderer ormdialect.Renderer, value SucceededRecord) error {
-	for _, field := range []string{value.OperationID, value.WorkspaceID, value.Owner, value.Kind, value.ActionKey, value.ResourceType, value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason, value.CompletedAt} {
+	for _, field := range []string{value.OperationID, value.TenantID, value.Owner, value.Kind, value.ActionKey, value.ResourceType, value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason, value.CompletedAt} {
 		if strings.TrimSpace(field) == "" {
 			return fmt.Errorf("shared operation receipt fields are required")
 		}
@@ -140,8 +140,8 @@ func InsertSucceeded(ctx context.Context, execer Execer, renderer ormdialect.Ren
 	if err != nil {
 		return err
 	}
-	statement, arguments, err := query.NewWorkspaceInsertBuilder(renderer, TableName, strings.TrimSpace(value.WorkspaceID)).
-		Columns(operationColumnsWithoutWorkspace()...).
+	statement, arguments, err := query.NewTenantInsertBuilder(renderer, TableName, strings.TrimSpace(value.TenantID)).
+		Columns(operationColumnsWithoutTenant()...).
 		Values(operationRecordValues(
 			value.OperationID, "", value.Owner, value.Kind, value.ActionKey, "", value.ResourceType, value.ResourceID,
 			value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason, value.Reference, StatusSucceeded, "",
@@ -179,7 +179,7 @@ func scanSucceededReceipt(row *sql.Row, withReference bool) (SucceededReceipt, b
 	return value, true, nil
 }
 
-func operationColumnsWithoutWorkspace() []string {
+func operationColumnsWithoutTenant() []string {
 	return append(append([]string{}, operationColumns[1:2]...), operationColumns[3:]...)
 }
 

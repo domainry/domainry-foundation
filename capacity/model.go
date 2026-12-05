@@ -13,34 +13,34 @@ const (
 type Dimension string
 
 const (
-	DimensionProcess   Dimension = "process"
-	DimensionWorkspace Dimension = "workspace"
-	DimensionUseCase   Dimension = "use_case"
-	DimensionRetry     Dimension = "retry"
+	DimensionProcess Dimension = "process"
+	DimensionTenant  Dimension = "tenant"
+	DimensionUseCase Dimension = "use_case"
+	DimensionRetry   Dimension = "retry"
 )
 
 type Limits struct {
-	GlobalInFlight     int
-	WorkspaceInFlight  int
-	UseCaseInFlight    int
-	RetryInFlight      int
-	GlobalRate         int
-	WorkspaceRate      int
-	UseCaseRate        int
-	RateWindow         time.Duration
-	MaxWorkspaceStates int
-	MaxUseCaseStates   int
-	WorkspaceStateTTL  time.Duration
-	DegradedRatio      float64
-	RecoveryRatio      float64
-	RetryAfter         time.Duration
+	GlobalInFlight   int
+	TenantInFlight   int
+	UseCaseInFlight  int
+	RetryInFlight    int
+	GlobalRate       int
+	TenantRate       int
+	UseCaseRate      int
+	RateWindow       time.Duration
+	MaxTenantStates  int
+	MaxUseCaseStates int
+	TenantStateTTL   time.Duration
+	DegradedRatio    float64
+	RecoveryRatio    float64
+	RetryAfter       time.Duration
 }
 
 type Request struct {
-	WorkspaceID string
-	UseCase     string
-	Retry       bool
-	Essential   bool
+	TenantID  string
+	UseCase   string
+	Retry     bool
+	Essential bool
 }
 
 type Decision struct {
@@ -59,21 +59,21 @@ type Snapshot struct {
 	GlobalLimit     int    `json:"global_limit"`
 	GlobalRate      int    `json:"global_rate"`
 	GlobalRateLimit int    `json:"global_rate_limit"`
-	WorkspaceStates int    `json:"workspace_states"`
+	TenantStates    int    `json:"tenant_states"`
 	UseCaseStates   int    `json:"use_case_states"`
 	RejectedTotal   uint64 `json:"rejected_total"`
 	RecoveredTotal  uint64 `json:"recovered_total"`
 }
 
 type Event struct {
-	State       State
-	Dimension   Dimension
-	WorkspaceID string
-	UseCase     string
-	Current     int
-	Limit       int
-	Code        string
-	At          time.Time
+	State     State
+	Dimension Dimension
+	TenantID  string
+	UseCase   string
+	Current   int
+	Limit     int
+	Code      string
+	At        time.Time
 }
 
 type EventSink func(Event)

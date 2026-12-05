@@ -91,13 +91,13 @@ func optional(name string, kind ormschema.ColumnType) ormschema.ColumnDefinition
 func SchemaOwnership() []schemaownership.Table {
 	return []schemaownership.Table{
 		{
-			Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindState, WorkspaceScope: schemaownership.ScopeInstallation,
+			Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindState, TenantScope: schemaownership.ScopeInstallation,
 			RetentionClass: schemaownership.RetentionInstallation, PrimaryKey: []string{"id"},
 			BoundedQueryPath: "installation_id plus owner/kind/definition_key identity; registered owner/kind listing",
 			DeletionPolicy:   "source snapshot replacement deletes disabled current rows; active rows live for the source lifetime",
 		},
 		{
-			Name: VersionTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, WorkspaceScope: schemaownership.ScopeInstallation,
+			Name: VersionTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, TenantScope: schemaownership.ScopeInstallation,
 			RetentionClass: schemaownership.RetentionInstallation, PrimaryKey: []string{"id"},
 			EntityIDColumn: "version_id", EntityIDPrefix: "defver", BusinessKey: []string{"version_id"},
 			BoundedQueryPath: "installation/owner/kind/definition_key plus schema_version identity; scoped version history",

@@ -19,7 +19,7 @@ type Controller struct {
 	limits     Limits
 	global     int
 	globalRate counter
-	workspaces map[string]counter
+	tenants    map[string]counter
 	useCases   map[string]counter
 	retries    int
 	state      State
@@ -37,16 +37,16 @@ type Lease struct {
 
 func NewController(limits Limits, events EventSink) *Controller {
 	limits = normalizeLimits(limits)
-	return &Controller{limits: limits, workspaces: map[string]counter{}, useCases: map[string]counter{}, state: Normal, now: time.Now, events: events}
+	return &Controller{limits: limits, tenants: map[string]counter{}, useCases: map[string]counter{}, state: Normal, now: time.Now, events: events}
 }
 
 func (c *Controller) Acquire(ctx context.Context, request Request) (*Lease, Decision) {
 	if err := ctx.Err(); err != nil {
 		return nil, Decision{Allowed: false, State: c.State(), Code: "capacity.request_cancelled"}
 	}
-	request.WorkspaceID = boundedKey(request.WorkspaceID, "")
-	if request.WorkspaceID == "" || strings.EqualFold(request.WorkspaceID, "default") {
-		return nil, Decision{Allowed: false, State: c.State(), Code: "capacity.workspace_scope_required"}
+	request.TenantID = boundedKey(request.TenantID, "")
+	if request.TenantID == "" || strings.EqualFold(request.TenantID, "default") {
+		return nil, Decision{Allowed: false, State: c.State(), Code: "capacity.tenant_scope_required"}
 	}
 	request.UseCase = boundedKey(request.UseCase, "unknown")
 	c.mu.Lock()
@@ -58,12 +58,12 @@ func (c *Controller) Acquire(ctx context.Context, request Request) (*Lease, Deci
 		c.global++
 		c.globalRate.rate++
 		c.globalRate.lastSeen = now
-		workspace := c.workspaces[request.WorkspaceID]
-		resetCounterWindow(&workspace, now, c.limits.RateWindow)
-		workspace.inFlight++
-		workspace.rate++
-		workspace.lastSeen = now
-		c.workspaces[request.WorkspaceID] = workspace
+		tenant := c.tenants[request.TenantID]
+		resetCounterWindow(&tenant, now, c.limits.RateWindow)
+		tenant.inFlight++
+		tenant.rate++
+		tenant.lastSeen = now
+		c.tenants[request.TenantID] = tenant
 		useCase := c.useCases[request.UseCase]
 		resetCounterWindow(&useCase, now, c.limits.RateWindow)
 		useCase.inFlight++
@@ -99,7 +99,7 @@ func (c *Controller) release(request Request) {
 	if c.global > 0 {
 		c.global--
 	}
-	decrement(c.workspaces, request.WorkspaceID)
+	decrement(c.tenants, request.TenantID)
 	decrement(c.useCases, request.UseCase)
 	if request.Retry && c.retries > 0 {
 		c.retries--
@@ -121,7 +121,7 @@ func (c *Controller) State() State { c.mu.Lock(); defer c.mu.Unlock(); return c.
 func (c *Controller) Snapshot() Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return Snapshot{State: c.state, GlobalInFlight: c.global, GlobalLimit: c.limits.GlobalInFlight, GlobalRate: c.globalRate.rate, GlobalRateLimit: c.limits.GlobalRate, WorkspaceStates: len(c.workspaces), UseCaseStates: len(c.useCases), RejectedTotal: c.rejected, RecoveredTotal: c.recovered}
+	return Snapshot{State: c.state, GlobalInFlight: c.global, GlobalLimit: c.limits.GlobalInFlight, GlobalRate: c.globalRate.rate, GlobalRateLimit: c.limits.GlobalRate, TenantStates: len(c.tenants), UseCaseStates: len(c.useCases), RejectedTotal: c.rejected, RecoveredTotal: c.recovered}
 }
 
 func (c *Controller) admit(request Request, now time.Time) Decision {
@@ -135,12 +135,12 @@ func (c *Controller) admit(request Request, now time.Time) Decision {
 	if c.globalRate.rate >= c.limits.GlobalRate {
 		return c.reject(base, DimensionProcess, c.globalRate.rate, c.limits.GlobalRate, "capacity.process_rate_exceeded", request, now)
 	}
-	workspace := c.workspaces[request.WorkspaceID]
-	if workspace.inFlight >= c.limits.WorkspaceInFlight {
-		return c.reject(base, DimensionWorkspace, workspace.inFlight, c.limits.WorkspaceInFlight, "capacity.workspace_overloaded", request, now)
+	tenant := c.tenants[request.TenantID]
+	if tenant.inFlight >= c.limits.TenantInFlight {
+		return c.reject(base, DimensionTenant, tenant.inFlight, c.limits.TenantInFlight, "capacity.tenant_overloaded", request, now)
 	}
-	if workspace.rate >= c.limits.WorkspaceRate {
-		return c.reject(base, DimensionWorkspace, workspace.rate, c.limits.WorkspaceRate, "capacity.workspace_rate_exceeded", request, now)
+	if tenant.rate >= c.limits.TenantRate {
+		return c.reject(base, DimensionTenant, tenant.rate, c.limits.TenantRate, "capacity.tenant_rate_exceeded", request, now)
 	}
 	useCase := c.useCases[request.UseCase]
 	if useCase.inFlight >= c.limits.UseCaseInFlight {
@@ -152,8 +152,8 @@ func (c *Controller) admit(request Request, now time.Time) Decision {
 	if request.Retry && c.retries >= c.limits.RetryInFlight {
 		return c.reject(base, DimensionRetry, c.retries, c.limits.RetryInFlight, "capacity.retry_budget_exhausted", request, now)
 	}
-	if _, exists := c.workspaces[request.WorkspaceID]; !exists && len(c.workspaces) >= c.limits.MaxWorkspaceStates {
-		return c.reject(base, DimensionWorkspace, len(c.workspaces), c.limits.MaxWorkspaceStates, "capacity.workspace_state_exhausted", request, now)
+	if _, exists := c.tenants[request.TenantID]; !exists && len(c.tenants) >= c.limits.MaxTenantStates {
+		return c.reject(base, DimensionTenant, len(c.tenants), c.limits.MaxTenantStates, "capacity.tenant_state_exhausted", request, now)
 	}
 	if _, exists := c.useCases[request.UseCase]; !exists && len(c.useCases) >= c.limits.MaxUseCaseStates {
 		return c.reject(base, DimensionUseCase, len(c.useCases), c.limits.MaxUseCaseStates, "capacity.use_case_state_exhausted", request, now)
@@ -163,9 +163,9 @@ func (c *Controller) admit(request Request, now time.Time) Decision {
 
 func (c *Controller) resetRateWindows(now time.Time, request Request) {
 	resetCounterWindow(&c.globalRate, now, c.limits.RateWindow)
-	if workspace, exists := c.workspaces[request.WorkspaceID]; exists {
-		resetCounterWindow(&workspace, now, c.limits.RateWindow)
-		c.workspaces[request.WorkspaceID] = workspace
+	if tenant, exists := c.tenants[request.TenantID]; exists {
+		resetCounterWindow(&tenant, now, c.limits.RateWindow)
+		c.tenants[request.TenantID] = tenant
 	}
 	if useCase, exists := c.useCases[request.UseCase]; exists {
 		resetCounterWindow(&useCase, now, c.limits.RateWindow)
@@ -209,13 +209,13 @@ func (c *Controller) updateStateLocked() {
 }
 
 func (c *Controller) evictIdle(now time.Time) {
-	for key, value := range c.workspaces {
-		if value.inFlight == 0 && now.Sub(value.lastSeen) >= c.limits.WorkspaceStateTTL {
-			delete(c.workspaces, key)
+	for key, value := range c.tenants {
+		if value.inFlight == 0 && now.Sub(value.lastSeen) >= c.limits.TenantStateTTL {
+			delete(c.tenants, key)
 		}
 	}
 	for key, value := range c.useCases {
-		if value.inFlight == 0 && now.Sub(value.lastSeen) >= c.limits.WorkspaceStateTTL {
+		if value.inFlight == 0 && now.Sub(value.lastSeen) >= c.limits.TenantStateTTL {
 			delete(c.useCases, key)
 		}
 	}
@@ -224,7 +224,7 @@ func (c *Controller) eventFor(decision Decision, request Request, now time.Time)
 	if decision.Allowed {
 		return Event{}
 	}
-	return Event{State: decision.State, Dimension: decision.Dimension, WorkspaceID: request.WorkspaceID, UseCase: request.UseCase, Current: decision.Current, Limit: decision.Limit, Code: decision.Code, At: now}
+	return Event{State: decision.State, Dimension: decision.Dimension, TenantID: request.TenantID, UseCase: request.UseCase, Current: decision.Current, Limit: decision.Limit, Code: decision.Code, At: now}
 }
 func decrement(values map[string]counter, key string) {
 	value := values[key]
@@ -244,8 +244,8 @@ func normalizeLimits(value Limits) Limits {
 	if value.GlobalInFlight <= 0 {
 		value.GlobalInFlight = 256
 	}
-	if value.WorkspaceInFlight <= 0 {
-		value.WorkspaceInFlight = 32
+	if value.TenantInFlight <= 0 {
+		value.TenantInFlight = 32
 	}
 	if value.UseCaseInFlight <= 0 {
 		value.UseCaseInFlight = 64
@@ -256,8 +256,8 @@ func normalizeLimits(value Limits) Limits {
 	if value.GlobalRate <= 0 {
 		value.GlobalRate = 6000
 	}
-	if value.WorkspaceRate <= 0 {
-		value.WorkspaceRate = 600
+	if value.TenantRate <= 0 {
+		value.TenantRate = 600
 	}
 	if value.UseCaseRate <= 0 {
 		value.UseCaseRate = 1200
@@ -265,14 +265,14 @@ func normalizeLimits(value Limits) Limits {
 	if value.RateWindow <= 0 {
 		value.RateWindow = time.Minute
 	}
-	if value.MaxWorkspaceStates <= 0 {
-		value.MaxWorkspaceStates = 10_000
+	if value.MaxTenantStates <= 0 {
+		value.MaxTenantStates = 10_000
 	}
 	if value.MaxUseCaseStates <= 0 {
 		value.MaxUseCaseStates = 1024
 	}
-	if value.WorkspaceStateTTL <= 0 {
-		value.WorkspaceStateTTL = 30 * time.Minute
+	if value.TenantStateTTL <= 0 {
+		value.TenantStateTTL = 30 * time.Minute
 	}
 	if value.DegradedRatio <= 0 || value.DegradedRatio >= 1 {
 		value.DegradedRatio = .8

@@ -78,7 +78,7 @@ const (
 type Artifact struct {
 	ID                       int64           `json:"id"`
 	ArtifactID               string          `json:"artifact_id"`
-	WorkspaceID              string          `json:"workspace_id"`
+	TenantID                 string          `json:"tenant_id"`
 	Owner                    string          `json:"owner"`
 	Kind                     string          `json:"kind"`
 	IdempotencyKey           string          `json:"idempotency_key"`
@@ -102,7 +102,7 @@ type Artifact struct {
 // Binding associates an artifact with a durable owner resource without
 // copying content or authorization metadata.
 type Binding struct {
-	WorkspaceID  string          `json:"workspace_id"`
+	TenantID     string          `json:"tenant_id"`
 	ArtifactID   string          `json:"artifact_id"`
 	Owner        string          `json:"owner"`
 	Kind         string          `json:"kind"`
@@ -166,7 +166,7 @@ type Store interface {
 }
 
 // Query is the bounded shared metadata query used by owner modules. An empty
-// workspace selects all workspaces and is reserved for callers that already
+// tenant selects all tenants and is reserved for callers that already
 // established trusted system scope.
 type Query struct {
 	Owner             string
@@ -201,7 +201,7 @@ type Lister interface {
 // Mutation is an exact compare-and-set transition for shared artifact state
 // and owner metadata. Content identity and storage reference remain immutable.
 type Mutation struct {
-	WorkspaceID        string
+	TenantID           string
 	ArtifactID         string
 	Owner              string
 	Kind               string

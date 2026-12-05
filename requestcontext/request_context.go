@@ -11,7 +11,7 @@ import (
 )
 
 type requestIDKey struct{}
-type workspaceIDKey struct{}
+type tenantIDKey struct{}
 type actorIDKey struct{}
 type ownerExecutionIDKey struct{}
 
@@ -63,12 +63,12 @@ func RequestIDOrNew(ctx context.Context) string {
 	return NewRequestID()
 }
 
-func WithWorkspaceID(ctx context.Context, workspaceID string) context.Context {
-	return withString(ctx, workspaceIDKey{}, workspaceID)
+func WithTenantID(ctx context.Context, tenantID string) context.Context {
+	return withString(ctx, tenantIDKey{}, tenantID)
 }
 
-func WorkspaceID(ctx context.Context) string {
-	return stringValue(ctx, workspaceIDKey{})
+func TenantID(ctx context.Context) string {
+	return stringValue(ctx, tenantIDKey{})
 }
 
 func WithActorID(ctx context.Context, actorID string) context.Context {

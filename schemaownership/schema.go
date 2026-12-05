@@ -9,13 +9,13 @@ import (
 	"strings"
 )
 
-type WorkspaceScope string
+type TenantScope string
 
 const (
-	ScopeWorkspace     WorkspaceScope = "workspace"
-	ScopeInstallation  WorkspaceScope = "installation"
-	ScopeGlobal        WorkspaceScope = "global"
-	ScopeExplicitMixed WorkspaceScope = "explicit_mixed"
+	ScopeTenant        TenantScope = "tenant"
+	ScopeInstallation  TenantScope = "installation"
+	ScopeGlobal        TenantScope = "global"
+	ScopeExplicitMixed TenantScope = "explicit_mixed"
 )
 
 type RetentionClass string
@@ -49,7 +49,7 @@ type Table struct {
 	Name             string         `json:"name"`
 	Owner            string         `json:"owner"`
 	Kind             TableKind      `json:"kind"`
-	WorkspaceScope   WorkspaceScope `json:"workspace_scope"`
+	TenantScope      TenantScope    `json:"tenant_scope"`
 	RetentionClass   RetentionClass `json:"retention_class"`
 	PrimaryKey       []string       `json:"primary_key,omitempty"`
 	UniqueKey        []string       `json:"unique_key,omitempty"`
@@ -76,10 +76,10 @@ func (table Table) Validate() error {
 	default:
 		return fmt.Errorf("schema ownership table %s kind %q is invalid", table.Name, table.Kind)
 	}
-	switch table.WorkspaceScope {
-	case ScopeWorkspace, ScopeInstallation, ScopeGlobal, ScopeExplicitMixed:
+	switch table.TenantScope {
+	case ScopeTenant, ScopeInstallation, ScopeGlobal, ScopeExplicitMixed:
 	default:
-		return fmt.Errorf("schema ownership workspace scope %q is invalid", table.WorkspaceScope)
+		return fmt.Errorf("schema ownership tenant scope %q is invalid", table.TenantScope)
 	}
 	switch table.RetentionClass {
 	case RetentionProduct, RetentionLegalAudit, RetentionTechnicalTTL, RetentionUserErase, RetentionInstallation, RetentionRegisteredRowPolicy:

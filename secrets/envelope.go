@@ -28,7 +28,7 @@ type Cipher struct {
 	Purpose string
 }
 
-func (c Cipher) Encrypt(ctx context.Context, workspaceID, secretKey string, plaintext []byte) (string, error) {
+func (c Cipher) Encrypt(ctx context.Context, tenantID, secretKey string, plaintext []byte) (string, error) {
 	if c.Keys == nil {
 		return "", ErrProviderUnavailable
 	}
@@ -48,12 +48,12 @@ func (c Cipher) Encrypt(ctx context.Context, workspaceID, secretKey string, plai
 	if _, err := io.ReadFull(random, nonce); err != nil {
 		return "", fmt.Errorf("generate secret nonce: %w", err)
 	}
-	sealed := aead.Seal(nil, nonce, plaintext, aad(c.Purpose, workspaceID, secretKey))
+	sealed := aead.Seal(nil, nonce, plaintext, aad(c.Purpose, tenantID, secretKey))
 	payload, _ := json.Marshal(Envelope{Version: EnvelopeVersion, KeyID: key.ID, Algorithm: key.Algorithm, Nonce: base64.RawStdEncoding.EncodeToString(nonce), Ciphertext: base64.RawStdEncoding.EncodeToString(sealed)})
 	return EnvelopeVersion + ":" + base64.RawURLEncoding.EncodeToString(payload), nil
 }
 
-func (c Cipher) Decrypt(ctx context.Context, workspaceID, secretKey, encoded string) ([]byte, error) {
+func (c Cipher) Decrypt(ctx context.Context, tenantID, secretKey, encoded string) ([]byte, error) {
 	if c.Keys == nil {
 		return nil, ErrProviderUnavailable
 	}
@@ -84,7 +84,7 @@ func (c Cipher) Decrypt(ctx context.Context, workspaceID, secretKey, encoded str
 	if nonceErr != nil || sealedErr != nil || len(nonce) != aead.NonceSize() {
 		return nil, fmt.Errorf("secret envelope payload invalid")
 	}
-	plain, err := aead.Open(nil, nonce, sealed, aad(c.Purpose, workspaceID, secretKey))
+	plain, err := aead.Open(nil, nonce, sealed, aad(c.Purpose, tenantID, secretKey))
 	if err != nil {
 		return nil, fmt.Errorf("decrypt secret material: %w", err)
 	}
@@ -115,6 +115,6 @@ func newAEAD(key Key) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-func aad(purpose, workspaceID, secretKey string) []byte {
-	return []byte(strings.TrimSpace(purpose) + "\x00" + strings.TrimSpace(workspaceID) + "\x00" + strings.TrimSpace(secretKey))
+func aad(purpose, tenantID, secretKey string) []byte {
+	return []byte(strings.TrimSpace(purpose) + "\x00" + strings.TrimSpace(tenantID) + "\x00" + strings.TrimSpace(secretKey))
 }

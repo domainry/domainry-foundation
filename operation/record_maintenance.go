@@ -20,15 +20,15 @@ type RecordErasure struct {
 
 type RecordLocator struct {
 	OperationID string
-	WorkspaceID string
+	TenantID    string
 }
 
-func (s *SQLStore) ListSubjectRecords(ctx context.Context, workspaceID, subjectID string, resources []SubjectResource, limit int, forUpdate bool) ([]Record, error) {
+func (s *SQLStore) ListSubjectRecords(ctx context.Context, tenantID, subjectID string, resources []SubjectResource, limit int, forUpdate bool) ([]Record, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
-	workspaceID, subjectID = strings.TrimSpace(workspaceID), strings.TrimSpace(subjectID)
-	if workspaceID == "" || subjectID == "" {
+	tenantID, subjectID = strings.TrimSpace(tenantID), strings.TrimSpace(subjectID)
+	if tenantID == "" || subjectID == "" {
 		return nil, fmt.Errorf("operation subject scope is incomplete")
 	}
 	if limit <= 0 || limit > 10001 {
@@ -46,7 +46,7 @@ func (s *SQLStore) ListSubjectRecords(ctx context.Context, workspaceID, subjectI
 		query.Equal("requested_by", subjectID),
 		query.And(query.In("owner", "action", "record"), query.Or(resourcePredicates...)),
 	)
-	builder := recordSelect(s, workspaceID).Columns(operationColumns...).Where(predicate).OrderBy(query.Ascending("id")).Limit(limit)
+	builder := recordSelect(s, tenantID).Columns(operationColumns...).Where(predicate).OrderBy(query.Ascending("id")).Limit(limit)
 	if forUpdate {
 		builder.ForUpdate()
 	}
@@ -70,15 +70,15 @@ func (s *SQLStore) ListSubjectRecords(ctx context.Context, workspaceID, subjectI
 	return values, rows.Err()
 }
 
-func (s *SQLStore) FenceRecordsForErasure(ctx context.Context, workspaceID string, ids []string) (int64, error) {
+func (s *SQLStore) FenceRecordsForErasure(ctx context.Context, tenantID string, ids []string) (int64, error) {
 	if err := s.validate(); err != nil {
 		return 0, err
 	}
-	predicate, err := recordIDsPredicate(workspaceID, ids)
+	predicate, err := recordIDsPredicate(tenantID, ids)
 	if err != nil {
 		return 0, err
 	}
-	statement, arguments, err := recordUpdate(s, workspaceID).
+	statement, arguments, err := recordUpdate(s, tenantID).
 		Set("status", "failed").Set("lease_owner", "").Set("lease_expires_at", int64(0)).
 		SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).Where(predicate).Build()
 	if err != nil {
@@ -91,13 +91,13 @@ func (s *SQLStore) FenceRecordsForErasure(ctx context.Context, workspaceID strin
 	return result.RowsAffected()
 }
 
-func (s *SQLStore) EraseRecords(ctx context.Context, workspaceID string, values []RecordErasure) (int64, error) {
+func (s *SQLStore) EraseRecords(ctx context.Context, tenantID string, values []RecordErasure) (int64, error) {
 	if err := s.validate(); err != nil {
 		return 0, err
 	}
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return 0, fmt.Errorf("operation erasure workspace is required")
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return 0, fmt.Errorf("operation erasure tenant is required")
 	}
 	var total int64
 	for _, value := range values {
@@ -105,7 +105,7 @@ func (s *SQLStore) EraseRecords(ctx context.Context, workspaceID string, values 
 		if value.OperationID == "" || value.IdempotencyKey == "" {
 			return total, fmt.Errorf("operation erasure identity is incomplete")
 		}
-		statement, arguments, err := recordUpdate(s, workspaceID).
+		statement, arguments, err := recordUpdate(s, tenantID).
 			Set("requested_by", "anonymous").Set("reason", "").Set("reference", "").Set("result_json", "{}").Set("metadata_json", "{}").
 			Set("related_ids_json", "[]").Set("evidence_json", "[]").Set("next_action", "").Set("request_fingerprint", "").
 			Set("idempotency_key", value.IdempotencyKey).Set("status", "failed").Set("error_code", "runtime.subject_erased").
@@ -146,7 +146,7 @@ func (s *SQLStore) ListExpiredRecords(ctx context.Context, filter RecordFilter, 
 		limit = 500
 	}
 	predicate = and(predicate, query.NotEqual("expires_at", int64(0)), query.LessThanOrEqual("expires_at", nowMillis), query.NotEqual("status", protectedStatus))
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Columns(operationColumns...).Where(predicate).
+	statement, arguments, err := recordSelect(s, filter.TenantID).Columns(operationColumns...).Where(predicate).
 		OrderBy(query.Ascending("expires_at"), query.Ascending("id")).Limit(limit).Build()
 	if err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func (s *SQLStore) ListExpiredRecordLocators(ctx context.Context, filter RecordF
 		limit = 500
 	}
 	predicate = and(predicate, query.NotEqual("expires_at", int64(0)), query.LessThanOrEqual("expires_at", nowMillis), query.NotEqual("status", protectedStatus))
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Columns("operation_id", "workspace_id").Where(predicate).
+	statement, arguments, err := recordSelect(s, filter.TenantID).Columns("operation_id", "tenant_id").Where(predicate).
 		OrderBy(query.Ascending("expires_at"), query.Ascending("id")).Limit(limit).Build()
 	if err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func (s *SQLStore) ListExpiredRecordLocators(ctx context.Context, filter RecordF
 	values := []RecordLocator{}
 	for rows.Next() {
 		var value RecordLocator
-		if err := rows.Scan(&value.OperationID, &value.WorkspaceID); err != nil {
+		if err := rows.Scan(&value.OperationID, &value.TenantID); err != nil {
 			return nil, err
 		}
 		values = append(values, value)
@@ -235,8 +235,8 @@ func (s *SQLStore) DeleteExpiredRecords(ctx context.Context, filter RecordFilter
 	}
 	predicate = and(predicate, query.In("operation_id", values...), query.NotEqual("expires_at", int64(0)), query.LessThanOrEqual("expires_at", nowMillis), query.NotEqual("status", protectedStatus))
 	var builder *query.DeleteBuilder
-	if strings.TrimSpace(filter.WorkspaceID) != "" {
-		builder = query.NewWorkspaceDeleteBuilder(s.dialect, TableName, strings.TrimSpace(filter.WorkspaceID))
+	if strings.TrimSpace(filter.TenantID) != "" {
+		builder = query.NewTenantDeleteBuilder(s.dialect, TableName, strings.TrimSpace(filter.TenantID))
 	} else {
 		builder = query.NewDeleteBuilder(s.dialect, TableName)
 	}
@@ -251,10 +251,10 @@ func (s *SQLStore) DeleteExpiredRecords(ctx context.Context, filter RecordFilter
 	return result.RowsAffected()
 }
 
-func recordIDsPredicate(workspaceID string, ids []string) (query.Predicate, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("operation workspace is required")
+func recordIDsPredicate(tenantID string, ids []string) (query.Predicate, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, fmt.Errorf("operation tenant is required")
 	}
 	values := make([]any, 0, len(ids))
 	for _, id := range ids {

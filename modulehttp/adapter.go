@@ -40,8 +40,8 @@ func (route Route) Pattern() string {
 }
 
 type AuditEvent struct {
-	Event, ObjectKey, RecordID, WorkspaceID, ActorID, RoleKey, Summary string
-	Metadata                                                           map[string]any
+	Event, ObjectKey, RecordID, TenantID, ActorID, RoleKey, Summary string
+	Metadata                                                        map[string]any
 }
 
 type AuditRecorder interface {

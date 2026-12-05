@@ -431,12 +431,12 @@ func TestFromContextLogsRequestAliasAsTraceID(t *testing.T) {
 
 	const traceID = "4bf92f3577b34da6a3ce929d0e0e4736"
 	ctx := requestcontext.WithRequestID(context.Background(), traceID)
-	ctx = requestcontext.WithWorkspaceID(ctx, "workspace-a")
+	ctx = requestcontext.WithTenantID(ctx, "tenant-a")
 	ctx = requestcontext.WithActorID(ctx, "user-a")
 	FromContext(ctx).Info("handled")
 	entries := observed.All()
 	fields := entries[0].ContextMap()
-	if len(entries) != 1 || fields["trace_id"] != traceID || fields["request_id"] != nil || fields["correlation_id"] != nil || fields["workspace_id"] != "workspace-a" || fields["actor_id"] != "user-a" {
+	if len(entries) != 1 || fields["trace_id"] != traceID || fields["request_id"] != nil || fields["correlation_id"] != nil || fields["tenant_id"] != "tenant-a" || fields["actor_id"] != "user-a" {
 		t.Fatalf("entries = %#v", entries)
 	}
 }
@@ -545,17 +545,17 @@ func TestLogIdempotencyEmitsCanonicalCorrelationFieldsWithoutRawKey(t *testing.T
 	zap.ReplaceGlobals(zap.New(core))
 	defer zap.ReplaceGlobals(previous)
 
-	LogIdempotency(context.Background(), idempotency.AuditFacts{WorkspaceID: "workspace-a", Scope: "record.create", Key: "raw-secret-key", Status: "replayed", FencingToken: 9}, "request-a")
+	LogIdempotency(context.Background(), idempotency.AuditFacts{TenantID: "tenant-a", Scope: "record.create", Key: "raw-secret-key", Status: "replayed", FencingToken: 9}, "request-a")
 	entries := observed.All()
 	if len(entries) != 1 || entries[0].Message != "idempotency_receipt" {
 		t.Fatalf("entries=%#v", entries)
 	}
 	fields := entries[0].ContextMap()
-	if fields["workspace_id"] != "workspace-a" || fields["idempotency_scope"] != "record.create" || fields["idempotency_status"] != "replayed" || fields["request_id"] != "request-a" || fields["fencing_token"] != int64(9) || fields["idempotency_key_hash"] == "raw-secret-key" {
+	if fields["tenant_id"] != "tenant-a" || fields["idempotency_scope"] != "record.create" || fields["idempotency_status"] != "replayed" || fields["request_id"] != "request-a" || fields["fencing_token"] != int64(9) || fields["idempotency_key_hash"] == "raw-secret-key" {
 		t.Fatalf("fields=%#v", fields)
 	}
 	ctx := requestcontext.WithRequestID(context.Background(), "request-from-context")
-	LogIdempotency(ctx, idempotency.AuditFacts{WorkspaceID: "workspace-a", Scope: "record.create", Key: "other-key", Status: "acquired"}, " ")
+	LogIdempotency(ctx, idempotency.AuditFacts{TenantID: "tenant-a", Scope: "record.create", Key: "other-key", Status: "acquired"}, " ")
 	entries = observed.All()
 	if len(entries) != 2 || entries[1].ContextMap()["request_id"] != "request-from-context" {
 		t.Fatalf("context request fields=%#v", entries)
@@ -569,7 +569,7 @@ func TestLogIdempotencyDefaultsRequestIDFromContext(t *testing.T) {
 	defer zap.ReplaceGlobals(previous)
 
 	ctx := requestcontext.WithRequestID(context.Background(), "request-from-context")
-	LogIdempotency(ctx, idempotency.AuditFacts{WorkspaceID: "workspace", Scope: "record.create", Key: "key", Status: "acquired"}, " ")
+	LogIdempotency(ctx, idempotency.AuditFacts{TenantID: "tenant", Scope: "record.create", Key: "key", Status: "acquired"}, " ")
 	fields := observed.All()[0].ContextMap()
 	if fields["request_id"] != "request-from-context" {
 		t.Fatalf("fields = %#v", fields)

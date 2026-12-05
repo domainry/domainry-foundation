@@ -115,10 +115,10 @@ func TestStartWakeableRecoveryLoopRunsWakeupsAndRecoversLostSignals(t *testing.T
 		executed <- value
 		return TickResult{Worked: true, ProcessedCount: 1}, nil
 	})
-	wakeups <- "workspace/run"
+	wakeups <- "tenant/run"
 	select {
 	case got := <-executed:
-		if got != "workspace/run" {
+		if got != "tenant/run" {
 			t.Fatalf("executed=%q", got)
 		}
 	case <-time.After(time.Second):

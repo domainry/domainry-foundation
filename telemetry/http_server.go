@@ -226,7 +226,7 @@ func HTTPServerMiddleware(config HTTPServerConfig, next http.Handler) http.Handl
 		ctx := ExtractHTTPContext(request.Context(), request.Header)
 		ctx = suppressProbeTrace(ctx, request)
 		ctx = context.WithValue(ctx, httpRouteStateKey{}, routeState)
-		ctx = requestcontext.WithWorkspaceID(ctx, strings.TrimSpace(request.Header.Get("X-Workspace-ID")))
+		ctx = requestcontext.WithTenantID(ctx, strings.TrimSpace(request.Header.Get("X-Tenant-ID")))
 		ctx = requestcontext.WithActorID(ctx, strings.TrimSpace(request.Header.Get("X-User-ID")))
 		ctx, span := StartHTTPServerSpan(ctx, nil, config.TracerName, "HTTP "+request.Method, request.Method)
 		defer span.End()

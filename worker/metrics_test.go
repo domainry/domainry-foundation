@@ -21,7 +21,7 @@ func TestWorkerOperationalMetricsAreBoundedAndConcurrent(t *testing.T) {
 		}()
 	}
 	group.Wait()
-	owner, observed := metrics.begin("unsafe/workspace/42")
+	owner, observed := metrics.begin("unsafe/tenant/42")
 	if observed {
 		metrics.end(owner, "panic", 2*time.Millisecond)
 	}
@@ -44,7 +44,7 @@ func TestWorkerOperationalMetricsAreBoundedAndConcurrent(t *testing.T) {
 			t.Fatalf("worker metrics missing %q:\n%s", expected, output)
 		}
 	}
-	if strings.Contains(output, "workspace/42") {
+	if strings.Contains(output, "tenant/42") {
 		t.Fatalf("unbounded worker owner leaked: %s", output)
 	}
 }

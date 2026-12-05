@@ -51,9 +51,9 @@ func (value ManagedIdentity) Validate() error {
 	if entityid.Validate("op", value.OperationID) != nil || strings.TrimSpace(value.Owner) == "" || strings.TrimSpace(value.Kind) == "" {
 		return fmt.Errorf("managed operation identity is required")
 	}
-	workspace, system := strings.TrimSpace(value.Scope.WorkspaceID) != "", strings.TrimSpace(value.Scope.SystemPurpose) != ""
-	if workspace == system {
-		return fmt.Errorf("managed operation requires exactly one workspace or system scope")
+	tenant, system := strings.TrimSpace(value.Scope.TenantID) != "", strings.TrimSpace(value.Scope.SystemPurpose) != ""
+	if tenant == system {
+		return fmt.Errorf("managed operation requires exactly one tenant or system scope")
 	}
 	return nil
 }
@@ -74,8 +74,8 @@ func (value ManagedQuery) Validate() error {
 	if strings.TrimSpace(value.Owner) == "" || strings.TrimSpace(value.Kind) == "" {
 		return fmt.Errorf("managed operation query owner and kind are required")
 	}
-	workspace, system := strings.TrimSpace(value.Scope.WorkspaceID) != "", strings.TrimSpace(value.Scope.SystemPurpose) != ""
-	if workspace == system || value.Limit < 1 || value.Limit > 1000 {
+	tenant, system := strings.TrimSpace(value.Scope.TenantID) != "", strings.TrimSpace(value.Scope.SystemPurpose) != ""
+	if tenant == system || value.Limit < 1 || value.Limit > 1000 {
 		return fmt.Errorf("managed operation query scope and limit are invalid")
 	}
 	for _, status := range value.Statuses {

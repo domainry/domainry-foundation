@@ -37,7 +37,7 @@ const (
 // Scope is the cross-instance identity of one idempotent use case. Business
 // owners remain responsible for choosing its fields.
 type Scope struct {
-	WorkspaceID  string `json:"workspace_id"`
+	TenantID     string `json:"tenant_id"`
 	UseCase      string `json:"use_case"`
 	ResourceType string `json:"resource_type"`
 	TargetID     string `json:"target_id,omitempty"`
@@ -45,7 +45,7 @@ type Scope struct {
 }
 
 func (scope Scope) Normalized() Scope {
-	scope.WorkspaceID = strings.TrimSpace(scope.WorkspaceID)
+	scope.TenantID = strings.TrimSpace(scope.TenantID)
 	scope.UseCase = strings.TrimSpace(scope.UseCase)
 	scope.ResourceType = strings.TrimSpace(scope.ResourceType)
 	scope.TargetID = strings.TrimSpace(scope.TargetID)
@@ -55,7 +55,7 @@ func (scope Scope) Normalized() Scope {
 
 func (scope Scope) IsComplete() bool {
 	scope = scope.Normalized()
-	return scope.WorkspaceID != "" && scope.UseCase != "" && scope.ResourceType != "" && scope.Key != ""
+	return scope.TenantID != "" && scope.UseCase != "" && scope.ResourceType != "" && scope.Key != ""
 }
 
 // Lease fences completion and heartbeat writes from an expired execution

@@ -153,27 +153,27 @@ func TestMemoryKeyRingCoversValidationIsolationCancellationAndLifecycle(t *testi
 }
 
 func TestCipherCoversProviderKeyNonceAndEnvelopeFailures(t *testing.T) {
-	if _, err := (Cipher{}).Encrypt(t.Context(), "workspace", "secret", []byte("value")); !errors.Is(err, ErrProviderUnavailable) {
+	if _, err := (Cipher{}).Encrypt(t.Context(), "tenant", "secret", []byte("value")); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("nil encrypt provider=%v", err)
 	}
-	if _, err := (Cipher{}).Decrypt(t.Context(), "workspace", "secret", "value"); !errors.Is(err, ErrProviderUnavailable) {
+	if _, err := (Cipher{}).Decrypt(t.Context(), "tenant", "secret", "value"); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("nil decrypt provider=%v", err)
 	}
 	badAlgorithm, _ := NewMemoryKeyRing(Key{ID: "bad", Algorithm: "unknown", Material: bytes.Repeat([]byte{'a'}, 32)})
-	if _, err := (Cipher{Keys: badAlgorithm}).Encrypt(t.Context(), "workspace", "secret", []byte("value")); err == nil {
+	if _, err := (Cipher{Keys: badAlgorithm}).Encrypt(t.Context(), "tenant", "secret", []byte("value")); err == nil {
 		t.Fatal("unsupported algorithm accepted")
 	}
 	badLength, _ := NewMemoryKeyRing(Key{ID: "short", Material: []byte("short")})
-	if _, err := (Cipher{Keys: badLength}).Encrypt(t.Context(), "workspace", "secret", []byte("value")); err == nil {
+	if _, err := (Cipher{Keys: badLength}).Encrypt(t.Context(), "tenant", "secret", []byte("value")); err == nil {
 		t.Fatal("short key accepted")
 	}
 	randomErr := errors.New("entropy unavailable")
 	ring, _ := NewMemoryKeyRing(testKey("key", "k"))
-	if _, err := (Cipher{Keys: ring, Random: failingReader{err: randomErr}}).Encrypt(t.Context(), "workspace", "secret", []byte("value")); !errors.Is(err, randomErr) {
+	if _, err := (Cipher{Keys: ring, Random: failingReader{err: randomErr}}).Encrypt(t.Context(), "tenant", "secret", []byte("value")); !errors.Is(err, randomErr) {
 		t.Fatalf("random error=%v", err)
 	}
 	cipher := Cipher{Keys: ring, Purpose: "connector"}
-	encoded, err := cipher.Encrypt(t.Context(), "workspace", "secret", []byte("value"))
+	encoded, err := cipher.Encrypt(t.Context(), "tenant", "secret", []byte("value"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestCipherCoversProviderKeyNonceAndEnvelopeFailures(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := cipher.Decrypt(t.Context(), "workspace", "secret", test.value); err == nil {
+			if _, err := cipher.Decrypt(t.Context(), "tenant", "secret", test.value); err == nil {
 				t.Fatal("invalid envelope accepted")
 			}
 		})
@@ -204,13 +204,13 @@ func TestCipherCoversProviderKeyNonceAndEnvelopeFailures(t *testing.T) {
 	sealed, _ := base64.RawStdEncoding.DecodeString(tampered.Ciphertext)
 	sealed[0] ^= 0xff
 	tampered.Ciphertext = base64.RawStdEncoding.EncodeToString(sealed)
-	if _, err := cipher.Decrypt(t.Context(), "workspace", "secret", encodeTestEnvelope(t, tampered)); err == nil || !strings.Contains(err.Error(), "decrypt secret material") {
+	if _, err := cipher.Decrypt(t.Context(), "tenant", "secret", encodeTestEnvelope(t, tampered)); err == nil || !strings.Contains(err.Error(), "decrypt secret material") {
 		t.Fatalf("tamper error=%v", err)
 	}
 	shortKeyCipher := Cipher{Keys: RemoteKeyProvider{ByIDFunc: func(context.Context, string, string) (Key, error) {
 		return Key{ID: envelope.KeyID, Algorithm: envelope.Algorithm, Material: []byte("short")}, nil
 	}}}
-	if _, err := shortKeyCipher.Decrypt(t.Context(), "workspace", "secret", encoded); err == nil || !strings.Contains(err.Error(), "32 bytes") {
+	if _, err := shortKeyCipher.Decrypt(t.Context(), "tenant", "secret", encoded); err == nil || !strings.Contains(err.Error(), "32 bytes") {
 		t.Fatalf("short decrypt key error=%v", err)
 	}
 	if cipher.KeyID(EnvelopeVersion+":%%") != "" || cipher.KeyID(EnvelopeVersion+":"+base64.RawURLEncoding.EncodeToString([]byte("{"))) != "" {

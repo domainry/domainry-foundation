@@ -95,7 +95,7 @@ func SchemaMigrations(driver, schema string) ([]SchemaMigration, error) {
 
 func SchemaMigrationsForDialect(renderer Dialect) ([]SchemaMigration, error) {
 	operations, _, err := ormschema.NewTableWithRequiredColumns(renderer, TableName, physicalID()).IfNotExists().Columns(
-		required("operation_id", ormschema.TextKey(255)), required("workspace_id", ormschema.TextKey(191)), defaulted("system_purpose", ormschema.TextKey(compositeKeyLength), ""),
+		required("operation_id", ormschema.TextKey(255)), required("tenant_id", ormschema.TextKey(191)), defaulted("system_purpose", ormschema.TextKey(compositeKeyLength), ""),
 		required("owner", ormschema.TextKey(compositeKeyLength)), required("kind", ormschema.TextKey(compositeKeyLength)), required("action_key", ormschema.TextKey(255)),
 		defaulted("parent_operation_id", ormschema.TextKey(255), ""), required("resource_type", ormschema.TextKey(255)), defaulted("resource_id", ormschema.TextKey(255), ""),
 		required("idempotency_key", ormschema.TextKey(compositeKeyLength)), required("request_fingerprint", ormschema.TextKey(255)), required("requested_by", ormschema.TextKey(255)),
@@ -119,7 +119,7 @@ func SchemaMigrationsForDialect(renderer Dialect) ([]SchemaMigration, error) {
 		return nil, fmt.Errorf("build %s: %w", ControlTableName, err)
 	}
 	breakGlass, _, err := ormschema.NewTableWithRequiredColumns(renderer, BreakGlassTableName, physicalID()).IfNotExists().Columns(
-		required("break_glass_grant_id", ormschema.TextKey(255)), required("workspace_id", ormschema.TextKey(191)), required("state", ormschema.TextKey(191)),
+		required("break_glass_grant_id", ormschema.TextKey(255)), required("tenant_id", ormschema.TextKey(191)), required("state", ormschema.TextKey(191)),
 		required("actor_id", ormschema.TextKey(255)), required("approver_ids_json", ormschema.LongText()), required("reason", ormschema.LongText()),
 		required("incident_ref", ormschema.TextKey(255)), required("alert_target", ormschema.TextKey(255)), required("audit_event_id", ormschema.TextKey(255)),
 		required("expires_at", ormschema.BigInt()), required("revision", ormschema.BigInt()), required("created_at", ormschema.BigInt()),
@@ -135,15 +135,15 @@ func SchemaMigrationsForDialect(renderer Dialect) ([]SchemaMigration, error) {
 		unique      bool
 		columns     []string
 	}{
-		{"uniq_runtime_operation_key", TableName, true, []string{"workspace_id", "system_purpose", "owner", "kind", "idempotency_key"}},
-		{"idx_runtime_operation_status", TableName, false, []string{"workspace_id", "owner", "status", "created_at"}},
-		{"idx_runtime_operation_parent", TableName, false, []string{"workspace_id", "parent_operation_id", "created_at"}},
+		{"uniq_runtime_operation_key", TableName, true, []string{"tenant_id", "system_purpose", "owner", "kind", "idempotency_key"}},
+		{"idx_runtime_operation_status", TableName, false, []string{"tenant_id", "owner", "status", "created_at"}},
+		{"idx_runtime_operation_parent", TableName, false, []string{"tenant_id", "parent_operation_id", "created_at"}},
 		{"idx_runtime_operation_lease", TableName, false, []string{"owner", "status", "lease_expires_at"}},
-		{"idx_runtime_operation_expiry", TableName, false, []string{"workspace_id", "owner", "kind", "status", "expires_at"}},
+		{"idx_runtime_operation_expiry", TableName, false, []string{"tenant_id", "owner", "kind", "status", "expires_at"}},
 		{"uniq_runtime_operation_control", ControlTableName, true, []string{"system_purpose", "control_kind", "owner"}},
 		{"idx_runtime_operation_control_state", ControlTableName, false, []string{"system_purpose", "control_kind", "state"}},
-		{"idx_runtime_break_glass_active", BreakGlassTableName, false, []string{"workspace_id", "state", "expires_at"}},
-		{"uniq_runtime_break_glass_audit", BreakGlassTableName, true, []string{"workspace_id", "audit_event_id"}},
+		{"idx_runtime_break_glass_active", BreakGlassTableName, false, []string{"tenant_id", "state", "expires_at"}},
+		{"uniq_runtime_break_glass_audit", BreakGlassTableName, true, []string{"tenant_id", "audit_event_id"}},
 	}
 	for _, value := range indexes {
 		builder := ormschema.NewIndex(renderer, value.name, value.table).Columns(value.columns...)
@@ -174,23 +174,23 @@ func defaulted(name string, kind ormschema.ColumnType, value any) ormschema.Colu
 func SchemaOwnership() []schemaownership.Table {
 	return []schemaownership.Table{
 		{
-			Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, WorkspaceScope: schemaownership.ScopeExplicitMixed,
+			Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, TenantScope: schemaownership.ScopeExplicitMixed,
 			RetentionClass: schemaownership.RetentionRegisteredRowPolicy, PrimaryKey: []string{"id"},
 			EntityIDColumn: "operation_id", EntityIDPrefix: "op", BusinessKey: []string{"operation_id"},
-			BoundedQueryPath: "exact workspace or system scope plus owner/kind/idempotency identity; lists and expiry scans are limited",
+			BoundedQueryPath: "exact tenant or system scope plus owner/kind/idempotency identity; lists and expiry scans are limited",
 			DeletionPolicy:   "registered owner policy sets expires_at; only terminal expired rows outside protected status are deleted",
 		},
 		{
-			Name: ControlTableName, Owner: MigrationOwner, Kind: schemaownership.KindState, WorkspaceScope: schemaownership.ScopeInstallation,
+			Name: ControlTableName, Owner: MigrationOwner, Kind: schemaownership.KindState, TenantScope: schemaownership.ScopeInstallation,
 			RetentionClass: schemaownership.RetentionInstallation, PrimaryKey: []string{"id"},
 			BoundedQueryPath: "exact system_purpose/control_kind/owner identity or registered state existence check",
 			DeletionPolicy:   "current desired control state is revision-fenced and retained for the installation lifetime",
 		},
 		{
-			Name: BreakGlassTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, WorkspaceScope: schemaownership.ScopeWorkspace,
+			Name: BreakGlassTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, TenantScope: schemaownership.ScopeTenant,
 			RetentionClass: schemaownership.RetentionLegalAudit, PrimaryKey: []string{"id"},
 			EntityIDColumn: "break_glass_grant_id", EntityIDPrefix: "brkgrant", BusinessKey: []string{"break_glass_grant_id"},
-			BoundedQueryPath: "exact id or workspace-scoped active/list query with an enforced result limit",
+			BoundedQueryPath: "exact id or tenant-scoped active/list query with an enforced result limit",
 			DeletionPolicy:   "grant rows are revoked or expire in place and remain as legal audit evidence",
 		},
 	}

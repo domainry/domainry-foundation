@@ -6,9 +6,9 @@ func TestWakeupBrokerRoutesExactBoundedDurableHints(t *testing.T) {
 	broker := NewWakeupBroker()
 	outbox := broker.Subscribe("integration_outbox", 1)
 	events := broker.Subscribe("integration_event", 1)
-	locator := DurableTaskLocator{QueueKind: "integration_outbox", WorkspaceID: "workspace", TaskID: "message"}
+	locator := DurableTaskLocator{QueueKind: "integration_outbox", TenantID: "tenant", TaskID: "message"}
 	broker.Publish(locator)
-	broker.Publish(DurableTaskLocator{QueueKind: "integration_outbox", WorkspaceID: "workspace", TaskID: "dropped-when-full"})
+	broker.Publish(DurableTaskLocator{QueueKind: "integration_outbox", TenantID: "tenant", TaskID: "dropped-when-full"})
 	if received := <-outbox; received != locator {
 		t.Fatalf("locator=%#v", received)
 	}

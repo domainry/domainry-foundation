@@ -17,7 +17,7 @@ import (
 type Record struct {
 	ID                 int64
 	OperationID        string
-	WorkspaceID        string
+	TenantID           string
 	SystemPurpose      string
 	Owner              string
 	Kind               string
@@ -51,7 +51,7 @@ type Record struct {
 
 type RecordFilter struct {
 	AllScopes              bool
-	WorkspaceID            string
+	TenantID               string
 	SystemPurpose          string
 	OperationID            string
 	Owner                  string
@@ -124,7 +124,7 @@ func (s *SQLStore) SummarizeRecords(ctx context.Context, filter RecordFilter) (R
 	if err != nil {
 		return RecordSummary{}, err
 	}
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).
+	statement, arguments, err := recordSelect(s, filter.TenantID).
 		Projections(query.Project(query.Column("status")), query.Project(query.CountAll())).
 		Where(predicate).GroupBy(query.Column("status")).Build()
 	if err != nil {
@@ -160,9 +160,9 @@ func (s *SQLStore) InsertRecord(ctx context.Context, value Record) (bool, error)
 		return false, err
 	}
 	var builder *query.InsertBuilder
-	if strings.TrimSpace(value.WorkspaceID) != "" {
-		builder = query.NewWorkspaceInsertBuilder(s.dialect, TableName, strings.TrimSpace(value.WorkspaceID)).
-			Columns(operationColumnsWithoutWorkspace()...).Values(recordValuesWithoutWorkspace(value)...)
+	if strings.TrimSpace(value.TenantID) != "" {
+		builder = query.NewTenantInsertBuilder(s.dialect, TableName, strings.TrimSpace(value.TenantID)).
+			Columns(operationColumnsWithoutTenant()...).Values(recordValuesWithoutTenant(value)...)
 	} else {
 		builder = query.NewInsertBuilder(s.dialect, TableName).Columns(operationColumns[1:]...).Values(recordValues(value)[1:]...)
 	}
@@ -189,7 +189,7 @@ func (s *SQLStore) GetRecord(ctx context.Context, filter RecordFilter) (Record, 
 	if strings.TrimSpace(filter.OperationID) == "" && (strings.TrimSpace(filter.Kind) == "" || strings.TrimSpace(filter.IdempotencyKey) == "") {
 		return Record{}, false, fmt.Errorf("operation record lookup requires id or kind and idempotency key")
 	}
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Columns(operationColumns...).Where(predicate).Limit(1).Build()
+	statement, arguments, err := recordSelect(s, filter.TenantID).Columns(operationColumns...).Where(predicate).Limit(1).Build()
 	if err != nil {
 		return Record{}, false, err
 	}
@@ -220,14 +220,14 @@ func (s *SQLStore) SearchRecords(ctx context.Context, filter RecordFilter, summa
 	executor := ExecutorFromContext(ctx, s.database)
 	page := RecordPage{Summary: RecordSummary{Statuses: map[string]int{}, FailureClasses: map[string]int{}}}
 	if summarize {
-		statement, arguments, buildErr := recordSelect(s, filter.WorkspaceID).Projections(query.Project(query.CountAll())).Where(predicate).Build()
+		statement, arguments, buildErr := recordSelect(s, filter.TenantID).Projections(query.Project(query.CountAll())).Where(predicate).Build()
 		if buildErr != nil {
 			return RecordPage{}, buildErr
 		}
 		if err := executor.QueryRowContext(ctx, statement, arguments...).Scan(&page.Count); err != nil {
 			return RecordPage{}, err
 		}
-		statement, arguments, buildErr = recordSelect(s, filter.WorkspaceID).
+		statement, arguments, buildErr = recordSelect(s, filter.TenantID).
 			Projections(query.Project(query.Column("status")), query.Project(query.Column("failure_class")), query.Project(query.CountAll())).
 			Where(predicate).GroupBy(query.Column("status"), query.Column("failure_class")).Build()
 		if buildErr != nil {
@@ -253,7 +253,7 @@ func (s *SQLStore) SearchRecords(ctx context.Context, filter RecordFilter, summa
 		}
 		_ = rows.Close()
 	}
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Columns(operationColumns...).Where(predicate).
+	statement, arguments, err := recordSelect(s, filter.TenantID).Columns(operationColumns...).Where(predicate).
 		OrderBy(query.Descending("created_at"), query.Descending("id")).Limit(limit).Build()
 	if err != nil {
 		return RecordPage{}, err
@@ -291,13 +291,13 @@ func (s *SQLStore) UpdateRecord(ctx context.Context, value Record, expectedStatu
 		return false, fmt.Errorf("operation record expected status is required")
 	}
 	predicate, err := recordPredicate(RecordFilter{
-		WorkspaceID: value.WorkspaceID, SystemPurpose: value.SystemPurpose, OperationID: value.OperationID,
+		TenantID: value.TenantID, SystemPurpose: value.SystemPurpose, OperationID: value.OperationID,
 		Owner: value.Owner, Kind: value.Kind, Status: expectedStatus,
 	})
 	if err != nil {
 		return false, err
 	}
-	statement, arguments, err := recordUpdate(s, value.WorkspaceID).
+	statement, arguments, err := recordUpdate(s, value.TenantID).
 		Set("status", strings.TrimSpace(value.Status)).Set("reason", value.Reason).Set("reference", value.Reference).
 		Set("started_at", mustOperationTimestampMillis(value.StartedAt)).Set("finished_at", mustOperationTimestampMillis(value.FinishedAt)).Set("updated_at", mustOperationTimestampMillis(value.UpdatedAt)).
 		Set("result_json", string(value.ResultJSON)).Set("metadata_json", string(value.MetadataJSON)).Set("error_code", value.ErrorCode).
@@ -327,7 +327,7 @@ func (s *SQLStore) PatchRecord(ctx context.Context, filter RecordFilter, changes
 	if strings.TrimSpace(filter.OperationID) == "" {
 		return false, fmt.Errorf("operation record patch requires id")
 	}
-	builder := recordUpdate(s, filter.WorkspaceID)
+	builder := recordUpdate(s, filter.TenantID)
 	assignments := 0
 	setString := func(column string, value *string) {
 		if value != nil {
@@ -435,8 +435,8 @@ func (s *SQLStore) DeleteRecords(ctx context.Context, filter RecordFilter) (int6
 		return 0, err
 	}
 	var builder *query.DeleteBuilder
-	if strings.TrimSpace(filter.WorkspaceID) != "" {
-		builder = query.NewWorkspaceDeleteBuilder(s.dialect, TableName, strings.TrimSpace(filter.WorkspaceID))
+	if strings.TrimSpace(filter.TenantID) != "" {
+		builder = query.NewTenantDeleteBuilder(s.dialect, TableName, strings.TrimSpace(filter.TenantID))
 	} else {
 		builder = query.NewDeleteBuilder(s.dialect, TableName)
 	}
@@ -469,7 +469,7 @@ func (s *SQLStore) CountLeases(ctx context.Context, filter RecordFilter, instanc
 	}
 	live := query.Coalesce(query.Sum(query.CaseWhen(query.GreaterThan("lease_expires_at", nowMillis), 1).Else(0)), query.Value(0))
 	expired := query.Coalesce(query.Sum(query.CaseWhen(query.And(query.NotEqual("lease_expires_at", int64(0)), query.LessThanOrEqual("lease_expires_at", nowMillis)), 1).Else(0)), query.Value(0))
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Projections(query.Project(live), query.Project(expired)).Where(predicate).Build()
+	statement, arguments, err := recordSelect(s, filter.TenantID).Projections(query.Project(live), query.Project(expired)).Where(predicate).Build()
 	if err != nil {
 		return LeaseCounts{}, err
 	}
@@ -493,7 +493,7 @@ func (s *SQLStore) CountExpiredLeases(ctx context.Context, filter RecordFilter, 
 		return 0, fmt.Errorf("operation expired lease count time is required")
 	}
 	predicate = and(predicate, query.NotEqual("lease_expires_at", int64(0)), query.LessThanOrEqual("lease_expires_at", nowMillis))
-	statement, arguments, err := recordSelect(s, filter.WorkspaceID).Projections(query.Project(query.CountAll())).Where(predicate).Build()
+	statement, arguments, err := recordSelect(s, filter.TenantID).Projections(query.Project(query.CountAll())).Where(predicate).Build()
 	if err != nil {
 		return 0, err
 	}
@@ -544,9 +544,9 @@ func (value Record) validate() error {
 			return fmt.Errorf("operation record required fields are missing")
 		}
 	}
-	workspace, system := strings.TrimSpace(value.WorkspaceID) != "", strings.TrimSpace(value.SystemPurpose) != ""
-	if workspace == system {
-		return fmt.Errorf("operation record requires exactly one workspace or system scope")
+	tenant, system := strings.TrimSpace(value.TenantID) != "", strings.TrimSpace(value.SystemPurpose) != ""
+	if tenant == system {
+		return fmt.Errorf("operation record requires exactly one tenant or system scope")
 	}
 	for _, raw := range []json.RawMessage{value.ResultJSON, value.MetadataJSON, value.RelatedIDsJSON, value.EvidenceJSON} {
 		if !json.Valid(raw) {
@@ -562,19 +562,19 @@ func (value Record) validate() error {
 }
 
 func recordPredicate(filter RecordFilter) (query.Predicate, error) {
-	workspace, system := strings.TrimSpace(filter.WorkspaceID), strings.TrimSpace(filter.SystemPurpose)
+	tenant, system := strings.TrimSpace(filter.TenantID), strings.TrimSpace(filter.SystemPurpose)
 	if filter.AllScopes {
-		if workspace != "" || system != "" {
-			return nil, fmt.Errorf("operation record all-scopes filter cannot include a workspace or system scope")
+		if tenant != "" || system != "" {
+			return nil, fmt.Errorf("operation record all-scopes filter cannot include a tenant or system scope")
 		}
-	} else if (workspace == "") == (system == "") {
-		return nil, fmt.Errorf("operation record filter requires exactly one workspace or system scope")
+	} else if (tenant == "") == (system == "") {
+		return nil, fmt.Errorf("operation record filter requires exactly one tenant or system scope")
 	}
 	var predicate query.Predicate
 	if filter.AllScopes {
 		predicate = query.AlwaysTrue()
 	} else if system != "" {
-		predicate = query.And(query.Equal("workspace_id", ""), query.Equal("system_purpose", system))
+		predicate = query.And(query.Equal("tenant_id", ""), query.Equal("system_purpose", system))
 	} else {
 		predicate = query.Equal("system_purpose", "")
 	}
@@ -680,23 +680,23 @@ func recordPredicate(filter RecordFilter) (query.Predicate, error) {
 	return predicate, nil
 }
 
-func recordSelect(s *SQLStore, workspaceID string) *query.SelectBuilder {
-	if strings.TrimSpace(workspaceID) != "" {
-		return query.NewWorkspaceSelectBuilder(s.dialect, TableName, strings.TrimSpace(workspaceID))
+func recordSelect(s *SQLStore, tenantID string) *query.SelectBuilder {
+	if strings.TrimSpace(tenantID) != "" {
+		return query.NewTenantSelectBuilder(s.dialect, TableName, strings.TrimSpace(tenantID))
 	}
 	return query.NewSelectBuilder(s.dialect, TableName)
 }
 
-func recordUpdate(s *SQLStore, workspaceID string) *query.UpdateBuilder {
-	if strings.TrimSpace(workspaceID) != "" {
-		return query.NewWorkspaceUpdateBuilder(s.dialect, TableName, strings.TrimSpace(workspaceID))
+func recordUpdate(s *SQLStore, tenantID string) *query.UpdateBuilder {
+	if strings.TrimSpace(tenantID) != "" {
+		return query.NewTenantUpdateBuilder(s.dialect, TableName, strings.TrimSpace(tenantID))
 	}
 	return query.NewUpdateBuilder(s.dialect, TableName)
 }
 
 func recordValues(value Record) []any {
 	return []any{
-		value.ID, value.OperationID, value.WorkspaceID, value.SystemPurpose, value.Owner, value.Kind, value.ActionKey, value.ParentOperationID, value.ResourceType, value.ResourceID,
+		value.ID, value.OperationID, value.TenantID, value.SystemPurpose, value.Owner, value.Kind, value.ActionKey, value.ParentOperationID, value.ResourceType, value.ResourceID,
 		value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason, value.Reference, value.Status, value.StatusURL,
 		string(value.ResultJSON), string(value.MetadataJSON), value.ErrorCode, value.FailureClass, value.NextAction, string(value.RelatedIDsJSON),
 		string(value.EvidenceJSON), value.LeaseOwner, mustOperationTimestampMillis(value.LeaseExpiresAt), value.FencingToken, mustOperationTimestampMillis(value.ExpiresAt),
@@ -704,7 +704,7 @@ func recordValues(value Record) []any {
 	}
 }
 
-func recordValuesWithoutWorkspace(value Record) []any {
+func recordValuesWithoutTenant(value Record) []any {
 	values := recordValues(value)
 	return append(append([]any{}, values[1:2]...), values[3:]...)
 }
@@ -714,7 +714,7 @@ func scanRecord(scanner scanner) (Record, error) {
 	var resultJSON, metadataJSON, relatedIDsJSON, evidenceJSON string
 	var leaseExpiresAt, expiresAt, createdAt, startedAt, finishedAt, updatedAt int64
 	err := scanner.Scan(
-		&value.ID, &value.OperationID, &value.WorkspaceID, &value.SystemPurpose, &value.Owner, &value.Kind, &value.ActionKey, &value.ParentOperationID, &value.ResourceType, &value.ResourceID,
+		&value.ID, &value.OperationID, &value.TenantID, &value.SystemPurpose, &value.Owner, &value.Kind, &value.ActionKey, &value.ParentOperationID, &value.ResourceType, &value.ResourceID,
 		&value.IdempotencyKey, &value.RequestFingerprint, &value.RequestedBy, &value.Reason, &value.Reference, &value.Status, &value.StatusURL,
 		&resultJSON, &metadataJSON, &value.ErrorCode, &value.FailureClass, &value.NextAction, &relatedIDsJSON, &evidenceJSON,
 		&value.LeaseOwner, &leaseExpiresAt, &value.FencingToken, &expiresAt, &createdAt, &startedAt, &finishedAt, &updatedAt,

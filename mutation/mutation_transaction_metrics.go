@@ -7,14 +7,14 @@ import (
 )
 
 type TransactionObservation struct {
-	WorkspaceID string
-	Scope       string
-	Duration    time.Duration
-	Attempts    int64
-	Conflicts   int64
-	Rollbacks   int64
-	Retries     int64
-	Succeeded   bool
+	TenantID  string
+	Scope     string
+	Duration  time.Duration
+	Attempts  int64
+	Conflicts int64
+	Rollbacks int64
+	Retries   int64
+	Succeeded bool
 }
 
 type TransactionMetricsSnapshot struct {
@@ -46,7 +46,7 @@ func (collector *MemoryTransactionMetricsCollector) ObserveTransaction(observati
 	if collector == nil || observation.Attempts <= 0 {
 		return
 	}
-	observation.WorkspaceID = strings.TrimSpace(observation.WorkspaceID)
+	observation.TenantID = strings.TrimSpace(observation.TenantID)
 	observation.Scope = strings.TrimSpace(observation.Scope)
 	collector.mu.Lock()
 	defer collector.mu.Unlock()

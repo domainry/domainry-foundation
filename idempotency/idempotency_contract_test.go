@@ -5,13 +5,13 @@ import (
 	"time"
 )
 
-func TestScopeRequiresExplicitWorkspaceAndStableUseCase(t *testing.T) {
-	scope := Scope{WorkspaceID: " workspace-a ", UseCase: " action.execute ", ResourceType: " record ", TargetID: " r-1 ", Key: " key-1 "}.Normalized()
-	if !scope.IsComplete() || scope.WorkspaceID != "workspace-a" || scope.UseCase != "action.execute" || scope.Key != "key-1" {
+func TestScopeRequiresExplicitTenantAndStableUseCase(t *testing.T) {
+	scope := Scope{TenantID: " tenant-a ", UseCase: " action.execute ", ResourceType: " record ", TargetID: " r-1 ", Key: " key-1 "}.Normalized()
+	if !scope.IsComplete() || scope.TenantID != "tenant-a" || scope.UseCase != "action.execute" || scope.Key != "key-1" {
 		t.Fatalf("unexpected normalized scope: %#v", scope)
 	}
 	if (Scope{UseCase: "action.execute", ResourceType: "record", Key: "key-1"}).IsComplete() {
-		t.Fatal("scope without workspace must not be complete")
+		t.Fatal("scope without tenant must not be complete")
 	}
 }
 

@@ -323,7 +323,7 @@ func FromContext(ctx context.Context) *zap.Logger {
 	for _, entry := range []struct{ key, value string }{
 		{"trace_id", traceID},
 		{"span_id", requestcontext.SpanID(ctx)},
-		{"workspace_id", requestcontext.WorkspaceID(ctx)},
+		{"tenant_id", requestcontext.TenantID(ctx)},
 		{"actor_id", requestcontext.ActorID(ctx)},
 		{"owner_execution_id", requestcontext.OwnerExecutionID(ctx)},
 	} {

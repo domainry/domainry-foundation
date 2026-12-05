@@ -99,7 +99,7 @@ func TestMemoryTransactionMetricsCollectorIgnoresInvalidAndTracksFailures(t *tes
 	}
 	collector := NewMemoryTransactionMetricsCollector()
 	collector.ObserveTransaction(TransactionObservation{Attempts: 0, Succeeded: true})
-	collector.ObserveTransaction(TransactionObservation{WorkspaceID: " workspace ", Scope: " command ", Duration: 2 * time.Millisecond, Attempts: 3, Conflicts: 2, Rollbacks: 1, Retries: 2})
+	collector.ObserveTransaction(TransactionObservation{TenantID: " tenant ", Scope: " command ", Duration: 2 * time.Millisecond, Attempts: 3, Conflicts: 2, Rollbacks: 1, Retries: 2})
 	snapshot := collector.TransactionMetricsSnapshot()
 	if snapshot.Transactions != 1 || snapshot.Succeeded != 0 || snapshot.Failed != 1 || snapshot.TotalDuration != 2*time.Millisecond || snapshot.Attempts != 3 || snapshot.Conflicts != 2 || snapshot.Rollbacks != 1 || snapshot.Retries != 2 {
 		t.Fatalf("snapshot=%#v", snapshot)

@@ -8,7 +8,7 @@ import (
 
 func TestAuditMetadataContainsOnlySafeReceiptFacts(t *testing.T) {
 	facts := AuditFacts{
-		WorkspaceID:        "workspace-a",
+		TenantID:           "tenant-a",
 		Scope:              "record.create",
 		Key:                "customer-provided-secret-key",
 		RequestFingerprint: "fingerprint-derived-from-password-payload",
@@ -26,7 +26,7 @@ func TestAuditMetadataContainsOnlySafeReceiptFacts(t *testing.T) {
 			t.Fatalf("audit metadata leaked %q: %s", sensitive, text)
 		}
 	}
-	if metadata["workspace_id"] != "workspace-a" || metadata["idempotency_scope"] != "record.create" || metadata["idempotency_status"] != "replayed" || metadata["fencing_token"] != int64(7) {
+	if metadata["tenant_id"] != "tenant-a" || metadata["idempotency_scope"] != "record.create" || metadata["idempotency_status"] != "replayed" || metadata["fencing_token"] != int64(7) {
 		t.Fatalf("missing receipt facts: %#v", metadata)
 	}
 	keyHash, keyOK := metadata["idempotency_key_hash"].(string)
@@ -46,12 +46,12 @@ func TestMergeAuditMetadataDoesNotMutateCallerMap(t *testing.T) {
 
 func TestLogMetadataAlwaysContainsCanonicalCorrelationFields(t *testing.T) {
 	metadata := LogMetadata(AuditFacts{Scope: "action.execute", Key: "caller-key", Status: "in_progress", FencingToken: 3}, "request-1")
-	for _, key := range []string{"workspace_id", "idempotency_scope", "idempotency_key_hash", "idempotency_status", "fencing_token", "request_id"} {
+	for _, key := range []string{"tenant_id", "idempotency_scope", "idempotency_key_hash", "idempotency_status", "fencing_token", "request_id"} {
 		if _, exists := metadata[key]; !exists {
 			t.Fatalf("missing %s: %#v", key, metadata)
 		}
 	}
-	if metadata["workspace_id"] != "default" || metadata["idempotency_key_hash"] == "caller-key" || metadata["fencing_token"] != int64(3) || metadata["request_id"] != "request-1" {
+	if metadata["tenant_id"] != "default" || metadata["idempotency_key_hash"] == "caller-key" || metadata["fencing_token"] != int64(3) || metadata["request_id"] != "request-1" {
 		t.Fatalf("unexpected log metadata: %#v", metadata)
 	}
 }

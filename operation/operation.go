@@ -22,7 +22,7 @@ const (
 var ErrIdempotencyConflict = errors.New("operation idempotency conflict")
 
 type Scope struct {
-	WorkspaceID   string
+	TenantID      string
 	SystemPurpose string
 	ResourceType  string
 	ResourceID    string
@@ -57,9 +57,9 @@ func (c Command) Validate() error {
 	if strings.TrimSpace(c.Scope.ResourceType) == "" {
 		return fmt.Errorf("operation resource type is required")
 	}
-	workspace, system := strings.TrimSpace(c.Scope.WorkspaceID) != "", strings.TrimSpace(c.Scope.SystemPurpose) != ""
-	if workspace == system {
-		return fmt.Errorf("operation requires exactly one workspace or system scope")
+	tenant, system := strings.TrimSpace(c.Scope.TenantID) != "", strings.TrimSpace(c.Scope.SystemPurpose) != ""
+	if tenant == system {
+		return fmt.Errorf("operation requires exactly one tenant or system scope")
 	}
 	if c.CreatedAt.IsZero() {
 		return fmt.Errorf("operation creation time is required")
@@ -88,8 +88,8 @@ func (c Completion) Validate() error {
 	if entityid.Validate("op", c.OperationID) != nil || strings.TrimSpace(c.Owner) == "" || strings.TrimSpace(c.Kind) == "" || strings.TrimSpace(c.IdempotencyKey) == "" || strings.TrimSpace(c.RequestFingerprint) == "" {
 		return fmt.Errorf("operation completion identity is required")
 	}
-	workspace, system := strings.TrimSpace(c.Scope.WorkspaceID) != "", strings.TrimSpace(c.Scope.SystemPurpose) != ""
-	if workspace == system || c.CompletedAt.IsZero() || !json.Valid(c.Result) {
+	tenant, system := strings.TrimSpace(c.Scope.TenantID) != "", strings.TrimSpace(c.Scope.SystemPurpose) != ""
+	if tenant == system || c.CompletedAt.IsZero() || !json.Valid(c.Result) {
 		return fmt.Errorf("operation completion scope, time, and JSON result are required")
 	}
 	return nil

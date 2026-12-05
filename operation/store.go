@@ -13,7 +13,7 @@ import (
 )
 
 var operationColumns = []string{
-	"id", "operation_id", "workspace_id", "system_purpose", "owner", "kind", "action_key", "parent_operation_id", "resource_type", "resource_id",
+	"id", "operation_id", "tenant_id", "system_purpose", "owner", "kind", "action_key", "parent_operation_id", "resource_type", "resource_id",
 	"idempotency_key", "request_fingerprint", "requested_by", "reason", "reference", "status", "status_url", "result_json", "metadata_json",
 	"error_code", "failure_class", "next_action", "related_ids_json", "evidence_json", "lease_owner", "lease_expires_at",
 	"fencing_token", "expires_at", "created_at", "started_at", "finished_at", "updated_at",
@@ -84,7 +84,7 @@ func (s *SQLStore) Complete(ctx context.Context, completion Completion) error {
 		query.Equal("request_fingerprint", strings.TrimSpace(completion.RequestFingerprint)), query.Equal("status", StatusStarted),
 	)
 	completedAt := completion.CompletedAt.UTC().UnixMilli()
-	statement, args, err := operationUpdate(s, completion.Scope.WorkspaceID).
+	statement, args, err := operationUpdate(s, completion.Scope.TenantID).
 		Set("status", StatusSucceeded).Set("result_json", string(completion.Result)).Set("finished_at", completedAt).Set("updated_at", completedAt).
 		Where(predicate).Build()
 	if err != nil {
@@ -132,7 +132,7 @@ func (s *SQLStore) Get(ctx context.Context, identity ManagedIdentity) (ManagedOp
 	if err := identity.Validate(); err != nil {
 		return ManagedOperation{}, false, err
 	}
-	statement, args, err := operationSelect(s, identity.Scope.WorkspaceID).Columns(operationColumns...).Where(identityPredicate(identity)).Build()
+	statement, args, err := operationSelect(s, identity.Scope.TenantID).Columns(operationColumns...).Where(identityPredicate(identity)).Build()
 	if err != nil {
 		return ManagedOperation{}, false, err
 	}
@@ -171,7 +171,7 @@ func (s *SQLStore) List(ctx context.Context, filter ManagedQuery) ([]ManagedOper
 		}
 		predicate = and(predicate, query.NotEqual("lease_expires_at", int64(0)), query.LessThanOrEqual("lease_expires_at", millis))
 	}
-	builder := operationSelect(s, filter.Scope.WorkspaceID).Columns(operationColumns...).Where(predicate).Limit(filter.Limit)
+	builder := operationSelect(s, filter.Scope.TenantID).Columns(operationColumns...).Where(predicate).Limit(filter.Limit)
 	if filter.OldestFirst {
 		builder = builder.OrderBy(query.Ascending("next_action"), query.Ascending("created_at"), query.Ascending("id"))
 	} else {
@@ -208,7 +208,7 @@ func (s *SQLStore) Transition(ctx context.Context, transition ManagedTransition)
 	if transition.ExpectedFencingToken > 0 {
 		predicate = and(predicate, query.Equal("lease_owner", strings.TrimSpace(transition.ExpectedLeaseOwner)), query.Equal("fencing_token", transition.ExpectedFencingToken))
 	}
-	builder := operationUpdate(s, transition.Identity.Scope.WorkspaceID).
+	builder := operationUpdate(s, transition.Identity.Scope.TenantID).
 		Set("status", strings.TrimSpace(transition.Status)).Set("metadata_json", string(transition.Metadata)).Set("result_json", string(transition.Result)).
 		Set("error_code", strings.TrimSpace(transition.ErrorCode)).Set("next_action", transition.NextAction).
 		Set("updated_at", transition.UpdatedAt.UTC().UnixMilli())
@@ -250,7 +250,7 @@ func (s *SQLStore) ClaimManaged(ctx context.Context, claim ManagedClaim) (Manage
 		query.And(query.Equal("status", strings.TrimSpace(claim.ReclaimStatus)), query.NotEqual("lease_expires_at", int64(0)), query.LessThanOrEqual("lease_expires_at", now)),
 	)
 	predicate := and(identityPredicate(claim.Identity), due)
-	statement, args, err := operationUpdate(s, claim.Identity.Scope.WorkspaceID).
+	statement, args, err := operationUpdate(s, claim.Identity.Scope.TenantID).
 		Set("status", strings.TrimSpace(claim.Status)).Set("lease_owner", strings.TrimSpace(claim.LeaseOwner)).
 		Set("lease_expires_at", leaseExpiresAt).SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).
 		Set("updated_at", claim.UpdatedAt.UTC().UnixMilli()).Where(predicate).Build()
@@ -352,7 +352,7 @@ func (s *SQLStore) ControlStateExists(ctx context.Context, purpose, kind, state 
 }
 
 func (s *SQLStore) getByKey(ctx context.Context, scope Scope, owner, kind, key string) (ManagedOperation, bool, error) {
-	statement, args, err := operationSelect(s, scope.WorkspaceID).Columns(operationColumns...).Where(and(
+	statement, args, err := operationSelect(s, scope.TenantID).Columns(operationColumns...).Where(and(
 		scopePredicate(scope), query.Equal("owner", strings.TrimSpace(owner)), query.Equal("kind", strings.TrimSpace(kind)), query.Equal("idempotency_key", strings.TrimSpace(key)),
 	)).Limit(1).Build()
 	if err != nil {
@@ -367,7 +367,7 @@ func (s *SQLStore) getByKey(ctx context.Context, scope Scope, owner, kind, key s
 
 func normalizedCommand(value Command) Command {
 	value.OperationID, value.Owner, value.Kind, value.ActionKey = strings.TrimSpace(value.OperationID), strings.TrimSpace(value.Owner), strings.TrimSpace(value.Kind), strings.TrimSpace(value.ActionKey)
-	value.Scope.WorkspaceID, value.Scope.SystemPurpose = strings.TrimSpace(value.Scope.WorkspaceID), strings.TrimSpace(value.Scope.SystemPurpose)
+	value.Scope.TenantID, value.Scope.SystemPurpose = strings.TrimSpace(value.Scope.TenantID), strings.TrimSpace(value.Scope.SystemPurpose)
 	value.Scope.ResourceType, value.Scope.ResourceID = strings.TrimSpace(value.Scope.ResourceType), strings.TrimSpace(value.Scope.ResourceID)
 	value.IdempotencyKey, value.RequestFingerprint = strings.TrimSpace(value.IdempotencyKey), strings.TrimSpace(value.RequestFingerprint)
 	value.RequestedBy, value.Reason, value.Reference, value.StatusURL = strings.TrimSpace(value.RequestedBy), strings.TrimSpace(value.Reason), strings.TrimSpace(value.Reference), strings.TrimSpace(value.StatusURL)
@@ -384,10 +384,10 @@ func identityPredicate(identity ManagedIdentity) query.Predicate {
 }
 
 func scopePredicate(scope Scope) query.Predicate {
-	if workspaceID := strings.TrimSpace(scope.WorkspaceID); workspaceID != "" {
-		return query.And(query.Equal("workspace_id", workspaceID), query.Equal("system_purpose", ""))
+	if tenantID := strings.TrimSpace(scope.TenantID); tenantID != "" {
+		return query.And(query.Equal("tenant_id", tenantID), query.Equal("system_purpose", ""))
 	}
-	return query.And(query.Equal("workspace_id", ""), query.Equal("system_purpose", strings.TrimSpace(scope.SystemPurpose)))
+	return query.And(query.Equal("tenant_id", ""), query.Equal("system_purpose", strings.TrimSpace(scope.SystemPurpose)))
 }
 
 func and(predicates ...query.Predicate) query.Predicate {
@@ -400,16 +400,16 @@ func and(predicates ...query.Predicate) query.Predicate {
 	return query.And(values...)
 }
 
-func operationSelect(s *SQLStore, workspaceID string) *query.SelectBuilder {
-	if strings.TrimSpace(workspaceID) != "" {
-		return query.NewWorkspaceSelectBuilder(s.dialect, TableName, strings.TrimSpace(workspaceID))
+func operationSelect(s *SQLStore, tenantID string) *query.SelectBuilder {
+	if strings.TrimSpace(tenantID) != "" {
+		return query.NewTenantSelectBuilder(s.dialect, TableName, strings.TrimSpace(tenantID))
 	}
 	return query.NewSelectBuilder(s.dialect, TableName)
 }
 
-func operationUpdate(s *SQLStore, workspaceID string) *query.UpdateBuilder {
-	if strings.TrimSpace(workspaceID) != "" {
-		return query.NewWorkspaceUpdateBuilder(s.dialect, TableName, strings.TrimSpace(workspaceID))
+func operationUpdate(s *SQLStore, tenantID string) *query.UpdateBuilder {
+	if strings.TrimSpace(tenantID) != "" {
+		return query.NewTenantUpdateBuilder(s.dialect, TableName, strings.TrimSpace(tenantID))
 	}
 	return query.NewUpdateBuilder(s.dialect, TableName)
 }
@@ -420,7 +420,7 @@ func operationValues(value ManagedOperation, startedAt, finishedAt, expiresAt st
 		startedAt = command.CreatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	return []any{
-		command.ID, command.OperationID, command.Scope.WorkspaceID, command.Scope.SystemPurpose, command.Owner, command.Kind, command.ActionKey, "", command.Scope.ResourceType, command.Scope.ResourceID,
+		command.ID, command.OperationID, command.Scope.TenantID, command.Scope.SystemPurpose, command.Owner, command.Kind, command.ActionKey, "", command.Scope.ResourceType, command.Scope.ResourceID,
 		command.IdempotencyKey, command.RequestFingerprint, command.RequestedBy, command.Reason, command.Reference, value.Status, command.StatusURL,
 		string(value.Result), string(value.Metadata), value.ErrorCode, "", value.NextAction, `[]`, `[]`, value.LeaseOwner, mustOperationTimestampMillis(value.LeaseExpiresAt),
 		value.FencingToken, mustOperationTimestampMillis(expiresAt), command.CreatedAt.UTC().UnixMilli(), mustOperationTimestampMillis(startedAt), mustOperationTimestampMillis(finishedAt), value.UpdatedAt.UTC().UnixMilli(),
@@ -431,12 +431,12 @@ type scanner interface{ Scan(...any) error }
 
 func scanOperation(row scanner) (ManagedOperation, error) {
 	var value ManagedOperation
-	var workspaceID, systemPurpose, parentID, status, resultJSON, metadataJSON, failureClass, relatedIDs, evidence string
+	var tenantID, systemPurpose, parentID, status, resultJSON, metadataJSON, failureClass, relatedIDs, evidence string
 	var nextAction string
 	var leaseExpiresAt, expiresAt, createdAt, startedAt, finishedAt, updatedAt int64
 	command := &value.Command
 	err := row.Scan(
-		&command.ID, &command.OperationID, &workspaceID, &systemPurpose, &command.Owner, &command.Kind, &command.ActionKey, &parentID, &command.Scope.ResourceType, &command.Scope.ResourceID,
+		&command.ID, &command.OperationID, &tenantID, &systemPurpose, &command.Owner, &command.Kind, &command.ActionKey, &parentID, &command.Scope.ResourceType, &command.Scope.ResourceID,
 		&command.IdempotencyKey, &command.RequestFingerprint, &command.RequestedBy, &command.Reason, &command.Reference, &status, &command.StatusURL,
 		&resultJSON, &metadataJSON, &value.ErrorCode, &failureClass, &nextAction, &relatedIDs, &evidence, &value.LeaseOwner,
 		&leaseExpiresAt, &value.FencingToken, &expiresAt, &createdAt, &startedAt, &finishedAt, &updatedAt,
@@ -444,7 +444,7 @@ func scanOperation(row scanner) (ManagedOperation, error) {
 	if err != nil {
 		return value, err
 	}
-	command.Scope.WorkspaceID, command.Scope.SystemPurpose = workspaceID, systemPurpose
+	command.Scope.TenantID, command.Scope.SystemPurpose = tenantID, systemPurpose
 	value.Status, value.Result, value.Metadata = status, json.RawMessage(resultJSON), json.RawMessage(metadataJSON)
 	value.NextAction = nextAction
 	value.LeaseExpiresAt = operationTimestampText(leaseExpiresAt)

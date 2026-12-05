@@ -14,7 +14,7 @@ func TestMemoryMetricsCollectorCountsAllOutcomesConcurrentlyAndBoundsSeries(t *t
 			wait.Add(1)
 			go func(outcome Outcome) {
 				defer wait.Done()
-				collector.Observe("workspace-a", "action.execute", outcome)
+				collector.Observe("tenant-a", "action.execute", outcome)
 			}(outcome)
 		}
 	}
@@ -28,7 +28,7 @@ func TestMemoryMetricsCollectorCountsAllOutcomesConcurrentlyAndBoundsSeries(t *t
 			t.Fatalf("outcome %s=%d", outcome, snapshot.Totals[outcome])
 		}
 	}
-	collector.Observe("workspace-b", "another.scope", OutcomeAcquired)
+	collector.Observe("tenant-b", "another.scope", OutcomeAcquired)
 	if got := collector.Snapshot().DroppedSeries; got != 1 {
 		t.Fatalf("dropped series=%d", got)
 	}
@@ -43,10 +43,10 @@ func TestOutcomeForDecisionDistinguishesReclaim(t *testing.T) {
 func TestMemoryMetricsCollectorDefaultsAndRejectsInvalidSeries(t *testing.T) {
 	collector := NewMemoryMetricsCollector(0)
 	collector.Observe(" ", "scope", OutcomeAcquired)
-	collector.Observe("workspace", " ", OutcomeAcquired)
-	collector.Observe("workspace", "scope", Outcome("invalid"))
+	collector.Observe("tenant", " ", OutcomeAcquired)
+	collector.Observe("tenant", "scope", Outcome("invalid"))
 	snapshot := collector.Snapshot()
-	if snapshot.SeriesCount != 1 || snapshot.Counters[0].WorkspaceID != "default" || snapshot.Counters[0].Count != 1 {
+	if snapshot.SeriesCount != 1 || snapshot.Counters[0].TenantID != "default" || snapshot.Counters[0].Count != 1 {
 		t.Fatalf("snapshot=%#v", snapshot)
 	}
 }

@@ -4,9 +4,9 @@ import "testing"
 
 func TestTableValidationAndClone(t *testing.T) {
 	tables := []Table{{
-		Name: "_records", Owner: "shared/records", Kind: KindRelation, WorkspaceScope: ScopeWorkspace,
-		RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, UniqueKey: []string{"workspace_id", "record_id"},
-		BoundedQueryPath: "workspace and id lookup; paginated workspace list",
+		Name: "_records", Owner: "shared/records", Kind: KindRelation, TenantScope: ScopeTenant,
+		RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, UniqueKey: []string{"tenant_id", "record_id"},
+		BoundedQueryPath: "tenant and id lookup; paginated tenant list",
 		DeletionPolicy:   "owner lifecycle deletes terminal rows after references expire",
 	}}
 	if err := ValidateAll(tables); err != nil {
@@ -18,14 +18,14 @@ func TestTableValidationAndClone(t *testing.T) {
 		t.Fatal("schema ownership clone leaked primary-key mutation")
 	}
 	clone[0].UniqueKey[0] = "changed"
-	if tables[0].UniqueKey[0] != "workspace_id" {
+	if tables[0].UniqueKey[0] != "tenant_id" {
 		t.Fatal("schema ownership clone leaked unique-key mutation")
 	}
 	if names := Names(tables); len(names) != 1 || names[0] != "_records" {
 		t.Fatalf("names=%v", names)
 	}
 	unique := []Table{{
-		Name: "_unique_records", Owner: "shared/records", Kind: KindState, WorkspaceScope: ScopeInstallation,
+		Name: "_unique_records", Owner: "shared/records", Kind: KindState, TenantScope: ScopeInstallation,
 		RetentionClass: RetentionInstallation, PrimaryKey: []string{"id"}, UniqueKey: []string{"owner", "kind"},
 		BoundedQueryPath: "owner and kind", DeletionPolicy: "installation lifetime",
 	}}
@@ -40,18 +40,18 @@ func TestTableValidationAndClone(t *testing.T) {
 }
 
 func TestTableValidationRejectsIncompleteAndDuplicateContracts(t *testing.T) {
-	valid := Table{Name: "records", Owner: "records", Kind: KindEntity, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, EntityIDColumn: "record_id", EntityIDPrefix: "rec", BusinessKey: []string{"record_id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"}
+	valid := Table{Name: "records", Owner: "records", Kind: KindEntity, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, EntityIDColumn: "record_id", EntityIDPrefix: "rec", BusinessKey: []string{"record_id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"}
 	for name, value := range map[string]Table{
 		"name":              {},
 		"owner":             {Name: "records"},
 		"kind":              {Name: "records", Owner: "records"},
 		"scope":             {Name: "records", Owner: "records", Kind: KindEntity},
-		"retention":         {Name: "records", Owner: "records", Kind: KindEntity, WorkspaceScope: ScopeWorkspace},
-		"identity key":      {Name: "records", Owner: "records", Kind: KindEntity, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct},
-		"composite primary": {Name: "records", Owner: "records", Kind: KindRelation, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"workspace_id", "record_id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"},
-		"two identity keys": {Name: "records", Owner: "records", Kind: KindEntity, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, UniqueKey: []string{"workspace_id", "id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"},
-		"query":             {Name: "records", Owner: "records", Kind: KindRelation, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}},
-		"deletion":          {Name: "records", Owner: "records", Kind: KindRelation, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, BoundedQueryPath: "id"},
+		"retention":         {Name: "records", Owner: "records", Kind: KindEntity, TenantScope: ScopeTenant},
+		"identity key":      {Name: "records", Owner: "records", Kind: KindEntity, TenantScope: ScopeTenant, RetentionClass: RetentionProduct},
+		"composite primary": {Name: "records", Owner: "records", Kind: KindRelation, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"tenant_id", "record_id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"},
+		"two identity keys": {Name: "records", Owner: "records", Kind: KindEntity, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, UniqueKey: []string{"tenant_id", "id"}, BoundedQueryPath: "id", DeletionPolicy: "delete"},
+		"query":             {Name: "records", Owner: "records", Kind: KindRelation, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}},
+		"deletion":          {Name: "records", Owner: "records", Kind: KindRelation, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, BoundedQueryPath: "id"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := value.Validate(); err == nil {
@@ -65,12 +65,12 @@ func TestTableValidationRejectsIncompleteAndDuplicateContracts(t *testing.T) {
 }
 
 func TestEntityAndNonEntityIdentityRules(t *testing.T) {
-	base := Table{Name: "roles", Owner: "identity", Kind: KindEntity, WorkspaceScope: ScopeWorkspace, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, EntityIDColumn: "role_id", EntityIDPrefix: "role", BusinessKey: []string{"role_id"}, BoundedQueryPath: "role", DeletionPolicy: "delete"}
+	base := Table{Name: "roles", Owner: "identity", Kind: KindEntity, TenantScope: ScopeTenant, RetentionClass: RetentionProduct, PrimaryKey: []string{"id"}, EntityIDColumn: "role_id", EntityIDPrefix: "role", BusinessKey: []string{"role_id"}, BoundedQueryPath: "role", DeletionPolicy: "delete"}
 	if err := base.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	invalidEntity := base
-	invalidEntity.PrimaryKey = []string{"workspace_id", "role_id"}
+	invalidEntity.PrimaryKey = []string{"tenant_id", "role_id"}
 	if err := invalidEntity.Validate(); err == nil {
 		t.Fatal("entity with a composite physical primary key was accepted")
 	}

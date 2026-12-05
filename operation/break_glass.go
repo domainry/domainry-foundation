@@ -12,14 +12,14 @@ import (
 )
 
 var breakGlassColumns = []string{
-	"id", "break_glass_grant_id", "workspace_id", "state", "actor_id", "approver_ids_json", "reason", "incident_ref", "alert_target", "audit_event_id",
+	"id", "break_glass_grant_id", "tenant_id", "state", "actor_id", "approver_ids_json", "reason", "incident_ref", "alert_target", "audit_event_id",
 	"expires_at", "revision", "created_at", "updated_at", "revoked_at", "revoked_by", "revocation_note",
 }
 
 type BreakGlassGrant struct {
 	ID                int64
 	BreakGlassGrantID string
-	WorkspaceID       string
+	TenantID          string
 	State             string
 	ActorID           string
 	ApproverIDsJSON   json.RawMessage
@@ -36,19 +36,19 @@ type BreakGlassGrant struct {
 	RevocationNote    string
 }
 
-func (s *SQLStore) CountActiveBreakGlass(ctx context.Context, workspaceID, state, expiresAfter string) (int64, error) {
+func (s *SQLStore) CountActiveBreakGlass(ctx context.Context, tenantID, state, expiresAfter string) (int64, error) {
 	if err := s.validate(); err != nil {
 		return 0, err
 	}
-	workspaceID, state, expiresAfter = strings.TrimSpace(workspaceID), strings.TrimSpace(state), strings.TrimSpace(expiresAfter)
-	if workspaceID == "" || state == "" || expiresAfter == "" {
+	tenantID, state, expiresAfter = strings.TrimSpace(tenantID), strings.TrimSpace(state), strings.TrimSpace(expiresAfter)
+	if tenantID == "" || state == "" || expiresAfter == "" {
 		return 0, fmt.Errorf("break-glass active scope is incomplete")
 	}
 	expiresAfterMillis, err := operationTimestampMillis(expiresAfter)
 	if err != nil {
 		return 0, err
 	}
-	statement, arguments, err := query.NewWorkspaceSelectBuilder(s.dialect, BreakGlassTableName, workspaceID).
+	statement, arguments, err := query.NewTenantSelectBuilder(s.dialect, BreakGlassTableName, tenantID).
 		Projections(query.Project(query.CountAll())).Where(query.And(query.Equal("state", state), query.GreaterThan("expires_at", expiresAfterMillis))).Build()
 	if err != nil {
 		return 0, err
@@ -65,8 +65,8 @@ func (s *SQLStore) InsertBreakGlass(ctx context.Context, value BreakGlassGrant) 
 	if err := value.validate(); err != nil {
 		return false, err
 	}
-	statement, arguments, err := query.NewWorkspaceInsertBuilder(s.dialect, BreakGlassTableName, strings.TrimSpace(value.WorkspaceID)).
-		Columns(breakGlassColumnsWithoutWorkspace()...).Values(breakGlassValuesWithoutWorkspace(value)...).Build()
+	statement, arguments, err := query.NewTenantInsertBuilder(s.dialect, BreakGlassTableName, strings.TrimSpace(value.TenantID)).
+		Columns(breakGlassColumnsWithoutTenant()...).Values(breakGlassValuesWithoutTenant(value)...).Build()
 	if err != nil {
 		return false, err
 	}
@@ -96,23 +96,23 @@ func (s *SQLStore) GetBreakGlass(ctx context.Context, id string) (BreakGlassGran
 	return value, err == nil, err
 }
 
-func (s *SQLStore) ListBreakGlass(ctx context.Context, workspaceID string, limit int) ([]BreakGlassGrant, error) {
-	return s.listBreakGlass(ctx, workspaceID, "", limit, false)
+func (s *SQLStore) ListBreakGlass(ctx context.Context, tenantID string, limit int) ([]BreakGlassGrant, error) {
+	return s.listBreakGlass(ctx, tenantID, "", limit, false)
 }
 
-func (s *SQLStore) ListBreakGlassByActor(ctx context.Context, workspaceID, actorID string, limit int, forUpdate bool) ([]BreakGlassGrant, error) {
+func (s *SQLStore) ListBreakGlassByActor(ctx context.Context, tenantID, actorID string, limit int, forUpdate bool) ([]BreakGlassGrant, error) {
 	if actorID = strings.TrimSpace(actorID); actorID == "" {
 		return nil, fmt.Errorf("break-glass actor is required")
 	}
-	return s.listBreakGlass(ctx, workspaceID, actorID, limit, forUpdate)
+	return s.listBreakGlass(ctx, tenantID, actorID, limit, forUpdate)
 }
 
-func (s *SQLStore) listBreakGlass(ctx context.Context, workspaceID, actorID string, limit int, forUpdate bool) ([]BreakGlassGrant, error) {
+func (s *SQLStore) listBreakGlass(ctx context.Context, tenantID, actorID string, limit int, forUpdate bool) ([]BreakGlassGrant, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
-	if workspaceID = strings.TrimSpace(workspaceID); workspaceID == "" {
-		return nil, fmt.Errorf("break-glass workspace is required")
+	if tenantID = strings.TrimSpace(tenantID); tenantID == "" {
+		return nil, fmt.Errorf("break-glass tenant is required")
 	}
 	if limit <= 0 || limit > 10000 {
 		limit = 100
@@ -121,7 +121,7 @@ func (s *SQLStore) listBreakGlass(ctx context.Context, workspaceID, actorID stri
 	if actorID != "" {
 		predicate = query.Equal("actor_id", actorID)
 	}
-	builder := query.NewWorkspaceSelectBuilder(s.dialect, BreakGlassTableName, workspaceID).Columns(breakGlassColumns...).Where(predicate).
+	builder := query.NewTenantSelectBuilder(s.dialect, BreakGlassTableName, tenantID).Columns(breakGlassColumns...).Where(predicate).
 		OrderBy(query.Descending("created_at"), query.Descending("id")).Limit(limit)
 	if forUpdate {
 		builder.ForUpdate()
@@ -156,7 +156,7 @@ func (s *SQLStore) RevokeBreakGlass(ctx context.Context, value BreakGlassGrant, 
 	if strings.TrimSpace(expectedState) == "" || expectedRevision < 1 {
 		return false, fmt.Errorf("break-glass expected state and revision are required")
 	}
-	statement, arguments, err := query.NewWorkspaceUpdateBuilder(s.dialect, BreakGlassTableName, value.WorkspaceID).
+	statement, arguments, err := query.NewTenantUpdateBuilder(s.dialect, BreakGlassTableName, value.TenantID).
 		Set("state", value.State).Set("revision", value.Revision).Set("updated_at", mustOperationTimestampMillis(value.UpdatedAt)).Set("revoked_at", mustOperationTimestampMillis(value.RevokedAt)).
 		Set("revoked_by", value.RevokedBy).Set("revocation_note", value.RevocationNote).
 		Where(query.And(query.Equal("break_glass_grant_id", value.BreakGlassGrantID), query.Equal("state", expectedState), query.Equal("revision", expectedRevision))).Build()
@@ -171,15 +171,15 @@ func (s *SQLStore) RevokeBreakGlass(ctx context.Context, value BreakGlassGrant, 
 	return rows == 1, err
 }
 
-func (s *SQLStore) EraseBreakGlass(ctx context.Context, workspaceID, id string) (bool, error) {
+func (s *SQLStore) EraseBreakGlass(ctx context.Context, tenantID, id string) (bool, error) {
 	if err := s.validate(); err != nil {
 		return false, err
 	}
-	workspaceID, id = strings.TrimSpace(workspaceID), strings.TrimSpace(id)
-	if workspaceID == "" || id == "" {
+	tenantID, id = strings.TrimSpace(tenantID), strings.TrimSpace(id)
+	if tenantID == "" || id == "" {
 		return false, fmt.Errorf("break-glass erasure identity is required")
 	}
-	statement, arguments, err := query.NewWorkspaceUpdateBuilder(s.dialect, BreakGlassTableName, workspaceID).
+	statement, arguments, err := query.NewTenantUpdateBuilder(s.dialect, BreakGlassTableName, tenantID).
 		Set("actor_id", "anonymous").Set("approver_ids_json", "[]").Set("reason", "").Set("incident_ref", "").Set("alert_target", "").
 		Set("revocation_note", "").Set("revoked_by", "anonymous").Set("state", "revoked").Where(query.Equal("break_glass_grant_id", id)).Build()
 	if err != nil {
@@ -194,7 +194,7 @@ func (s *SQLStore) EraseBreakGlass(ctx context.Context, workspaceID, id string) 
 }
 
 func (value BreakGlassGrant) validate() error {
-	for _, required := range []string{value.BreakGlassGrantID, value.WorkspaceID, value.State, value.ActorID, value.IncidentRef, value.AlertTarget, value.AuditEventID, value.ExpiresAt, value.CreatedAt, value.UpdatedAt} {
+	for _, required := range []string{value.BreakGlassGrantID, value.TenantID, value.State, value.ActorID, value.IncidentRef, value.AlertTarget, value.AuditEventID, value.ExpiresAt, value.CreatedAt, value.UpdatedAt} {
 		if strings.TrimSpace(required) == "" {
 			return fmt.Errorf("break-glass required fields are missing")
 		}
@@ -211,15 +211,15 @@ func (value BreakGlassGrant) validate() error {
 }
 
 func breakGlassValues(value BreakGlassGrant) []any {
-	return []any{value.ID, value.BreakGlassGrantID, value.WorkspaceID, value.State, value.ActorID, string(value.ApproverIDsJSON), value.Reason, value.IncidentRef, value.AlertTarget,
+	return []any{value.ID, value.BreakGlassGrantID, value.TenantID, value.State, value.ActorID, string(value.ApproverIDsJSON), value.Reason, value.IncidentRef, value.AlertTarget,
 		value.AuditEventID, mustOperationTimestampMillis(value.ExpiresAt), value.Revision, mustOperationTimestampMillis(value.CreatedAt), mustOperationTimestampMillis(value.UpdatedAt), mustOperationTimestampMillis(value.RevokedAt), value.RevokedBy, value.RevocationNote}
 }
 
-func breakGlassColumnsWithoutWorkspace() []string {
+func breakGlassColumnsWithoutTenant() []string {
 	return append(append([]string{}, breakGlassColumns[1:2]...), breakGlassColumns[3:]...)
 }
 
-func breakGlassValuesWithoutWorkspace(value BreakGlassGrant) []any {
+func breakGlassValuesWithoutTenant(value BreakGlassGrant) []any {
 	values := breakGlassValues(value)
 	return append(append([]any{}, values[1:2]...), values[3:]...)
 }
@@ -228,7 +228,7 @@ func scanBreakGlass(scanner scanner) (BreakGlassGrant, error) {
 	var value BreakGlassGrant
 	var approvers string
 	var expiresAt, createdAt, updatedAt, revokedAt int64
-	err := scanner.Scan(&value.ID, &value.BreakGlassGrantID, &value.WorkspaceID, &value.State, &value.ActorID, &approvers, &value.Reason, &value.IncidentRef, &value.AlertTarget,
+	err := scanner.Scan(&value.ID, &value.BreakGlassGrantID, &value.TenantID, &value.State, &value.ActorID, &approvers, &value.Reason, &value.IncidentRef, &value.AlertTarget,
 		&value.AuditEventID, &expiresAt, &value.Revision, &createdAt, &updatedAt, &revokedAt, &value.RevokedBy, &value.RevocationNote)
 	if err != nil {
 		return value, err

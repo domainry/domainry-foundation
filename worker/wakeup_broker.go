@@ -6,9 +6,9 @@ import (
 )
 
 type DurableTaskLocator struct {
-	QueueKind   string
-	WorkspaceID string
-	TaskID      string
+	QueueKind string
+	TenantID  string
+	TaskID    string
 }
 
 // WakeupBroker is a process-local, lossy fan-out for committed durable work.
@@ -43,9 +43,9 @@ func (b *WakeupBroker) Publish(locator DurableTaskLocator) {
 		return
 	}
 	locator.QueueKind = strings.TrimSpace(locator.QueueKind)
-	locator.WorkspaceID = strings.TrimSpace(locator.WorkspaceID)
+	locator.TenantID = strings.TrimSpace(locator.TenantID)
 	locator.TaskID = strings.TrimSpace(locator.TaskID)
-	if locator.QueueKind == "" || locator.WorkspaceID == "" || locator.TaskID == "" {
+	if locator.QueueKind == "" || locator.TenantID == "" || locator.TaskID == "" {
 		return
 	}
 	b.mu.RLock()

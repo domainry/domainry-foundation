@@ -19,10 +19,10 @@ const (
 )
 
 type Metric struct {
-	WorkspaceID string  `json:"workspace_id"`
-	Scope       string  `json:"scope"`
-	Outcome     Outcome `json:"outcome"`
-	Count       int64   `json:"count"`
+	TenantID string  `json:"tenant_id"`
+	Scope    string  `json:"scope"`
+	Outcome  Outcome `json:"outcome"`
+	Count    int64   `json:"count"`
 }
 
 type MetricsSnapshot struct {
@@ -33,7 +33,7 @@ type MetricsSnapshot struct {
 }
 
 type MetricsCollector interface {
-	Observe(workspaceID, scope string, outcome Outcome)
+	Observe(tenantID, scope string, outcome Outcome)
 	Snapshot() MetricsSnapshot
 }
 
@@ -51,15 +51,15 @@ func NewMemoryMetricsCollector(maxSeries int) *MemoryMetricsCollector {
 	return &MemoryMetricsCollector{series: map[string]Metric{}, maxSeries: maxSeries}
 }
 
-func (c *MemoryMetricsCollector) Observe(workspaceID, scope string, outcome Outcome) {
-	workspaceID, scope = strings.TrimSpace(workspaceID), strings.TrimSpace(scope)
-	if workspaceID == "" {
-		workspaceID = "default"
+func (c *MemoryMetricsCollector) Observe(tenantID, scope string, outcome Outcome) {
+	tenantID, scope = strings.TrimSpace(tenantID), strings.TrimSpace(scope)
+	if tenantID == "" {
+		tenantID = "default"
 	}
 	if scope == "" || !validOutcome(outcome) {
 		return
 	}
-	key := workspaceID + "\x00" + scope + "\x00" + string(outcome)
+	key := tenantID + "\x00" + scope + "\x00" + string(outcome)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	metric, exists := c.series[key]
@@ -68,7 +68,7 @@ func (c *MemoryMetricsCollector) Observe(workspaceID, scope string, outcome Outc
 		return
 	}
 	if !exists {
-		metric = Metric{WorkspaceID: workspaceID, Scope: scope, Outcome: outcome}
+		metric = Metric{TenantID: tenantID, Scope: scope, Outcome: outcome}
 	}
 	metric.Count++
 	c.series[key] = metric
@@ -84,8 +84,8 @@ func (c *MemoryMetricsCollector) Snapshot() MetricsSnapshot {
 	}
 	sort.Slice(snapshot.Counters, func(i, j int) bool {
 		left, right := snapshot.Counters[i], snapshot.Counters[j]
-		if left.WorkspaceID != right.WorkspaceID {
-			return left.WorkspaceID < right.WorkspaceID
+		if left.TenantID != right.TenantID {
+			return left.TenantID < right.TenantID
 		}
 		if left.Scope != right.Scope {
 			return left.Scope < right.Scope

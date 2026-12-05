@@ -16,7 +16,7 @@ const (
 // source-owned signed-request verifier or an authenticated domain policy such
 // as self access; Audiences narrows signed machine callers. SignedPermissions
 // contains exact permissions that the host grants to a verified machine
-// request with an `all` data scope bounded by the token Workspace. They are
+// request with an `all` data scope bounded by the token Tenant. They are
 // never accepted for anonymous or browser-authenticated Actions.
 type Authorization struct {
 	Strategy          AuthorizationStrategy `json:"strategy,omitempty"`

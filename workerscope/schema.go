@@ -105,7 +105,7 @@ func defaulted(name string, kind ormschema.ColumnType, value any) ormschema.Colu
 
 func SchemaOwnership() []schemaownership.Table {
 	return []schemaownership.Table{{
-		Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindState, WorkspaceScope: schemaownership.ScopeExplicitMixed,
+		Name: TableName, Owner: MigrationOwner, Kind: schemaownership.KindState, TenantScope: schemaownership.ScopeExplicitMixed,
 		RetentionClass: schemaownership.RetentionRegisteredRowPolicy, PrimaryKey: []string{"id"},
 		BoundedQueryPath: "registered owner plus scope_key cursor; exact identity and owner-scoped lease queries",
 		DeletionPolicy:   "one row lives for each registered owner scope and is retired when that owner scope is removed",

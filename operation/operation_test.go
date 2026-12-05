@@ -18,7 +18,7 @@ func TestCommandAndCompletionRequireClosedSharedLedgerIdentity(t *testing.T) {
 	if err := command.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	command.Scope.WorkspaceID = "workspace-a"
+	command.Scope.TenantID = "tenant-a"
 	if err := command.Validate(); err == nil {
 		t.Fatal("command accepted two execution scopes")
 	}
@@ -38,7 +38,7 @@ func TestCommandAndCompletionRequireClosedSharedLedgerIdentity(t *testing.T) {
 
 func TestRecordFilterValidatesExactJSONCAS(t *testing.T) {
 	filter := RecordFilter{
-		WorkspaceID: "workspace-a", OperationID: "op_00000000000000000000000000000001",
+		TenantID: "tenant-a", OperationID: "op_00000000000000000000000000000001",
 		ResultJSON: json.RawMessage(`{"payload":"frozen"}`), MetadataJSON: json.RawMessage(`{"caller":"hashed"}`),
 	}
 	if _, err := recordPredicate(filter); err != nil {

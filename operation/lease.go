@@ -17,7 +17,7 @@ const StatusFailed = "failed"
 type LeasedRecord struct {
 	ID                 int64
 	OperationID        string
-	WorkspaceID        string
+	TenantID           string
 	ActionKey          string
 	ResourceType       string
 	ResourceID         string
@@ -47,7 +47,7 @@ type StartedRecord struct {
 }
 
 type LeaseReclaim struct {
-	WorkspaceID        string
+	TenantID           string
 	OperationID        string
 	RequestFingerprint string
 	LeaseOwner         string
@@ -58,7 +58,7 @@ type LeaseReclaim struct {
 }
 
 type LeaseCompletion struct {
-	WorkspaceID  string
+	TenantID     string
 	OperationID  string
 	LeaseOwner   string
 	FencingToken int64
@@ -72,7 +72,7 @@ type LeaseCompletion struct {
 func InsertStarted(ctx context.Context, execer Execer, renderer ormdialect.Renderer, value StartedRecord) error {
 	value.Status = StatusStarted
 	for _, field := range []string{
-		value.OperationID, value.WorkspaceID, value.Owner, value.Kind, value.ActionKey, value.ResourceType,
+		value.OperationID, value.TenantID, value.Owner, value.Kind, value.ActionKey, value.ResourceType,
 		value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason,
 		value.LeaseOwner, value.LeaseExpiresAt, value.CreatedAt, value.UpdatedAt,
 	} {
@@ -114,8 +114,8 @@ func InsertStarted(ctx context.Context, execer Execer, renderer ormdialect.Rende
 	if err != nil {
 		return err
 	}
-	statement, arguments, err := query.NewWorkspaceInsertBuilder(renderer, TableName, strings.TrimSpace(value.WorkspaceID)).
-		Columns(operationColumnsWithoutWorkspace()...).
+	statement, arguments, err := query.NewTenantInsertBuilder(renderer, TableName, strings.TrimSpace(value.TenantID)).
+		Columns(operationColumnsWithoutTenant()...).
 		Values(operationRecordValues(
 			value.OperationID, "", value.Owner, value.Kind, value.ActionKey, "", value.ResourceType, value.ResourceID,
 			value.IdempotencyKey, value.RequestFingerprint, value.RequestedBy, value.Reason, value.Reference, StatusStarted, "",
@@ -130,15 +130,15 @@ func InsertStarted(ctx context.Context, execer Execer, renderer ormdialect.Rende
 	return err
 }
 
-func LoadLeasedByKey(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, idempotencyKey string) (LeasedRecord, bool, error) {
-	return loadLeased(ctx, queryer, renderer, workspaceID, query.And(
+func LoadLeasedByKey(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, idempotencyKey string) (LeasedRecord, bool, error) {
+	return loadLeased(ctx, queryer, renderer, tenantID, query.And(
 		query.Equal("system_purpose", ""), query.Equal("owner", strings.TrimSpace(owner)),
 		query.Equal("kind", strings.TrimSpace(kind)), query.Equal("idempotency_key", strings.TrimSpace(idempotencyKey)),
 	))
 }
 
-func LoadLeasedByID(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID, owner, kind, id string) (LeasedRecord, bool, error) {
-	return loadLeased(ctx, queryer, renderer, workspaceID, query.And(
+func LoadLeasedByID(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID, owner, kind, id string) (LeasedRecord, bool, error) {
+	return loadLeased(ctx, queryer, renderer, tenantID, query.And(
 		query.Equal("system_purpose", ""), query.Equal("owner", strings.TrimSpace(owner)),
 		query.Equal("kind", strings.TrimSpace(kind)), query.Equal("operation_id", strings.TrimSpace(id)),
 	))
@@ -157,7 +157,7 @@ func ReclaimStarted(ctx context.Context, execer Execer, renderer ormdialect.Rend
 	if err != nil {
 		return false, err
 	}
-	statement, arguments, err := query.NewWorkspaceUpdateBuilder(renderer, TableName, strings.TrimSpace(value.WorkspaceID)).
+	statement, arguments, err := query.NewTenantUpdateBuilder(renderer, TableName, strings.TrimSpace(value.TenantID)).
 		Set("status", StatusStarted).Set("lease_owner", strings.TrimSpace(value.LeaseOwner)).
 		Set("lease_expires_at", leaseExpiresAt).
 		SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).
@@ -197,7 +197,7 @@ func CompleteLeased(ctx context.Context, execer Execer, renderer ormdialect.Rend
 	if value.Status == StatusFailed {
 		failureClass = "terminal"
 	}
-	statement, arguments, err := query.NewWorkspaceUpdateBuilder(renderer, TableName, strings.TrimSpace(value.WorkspaceID)).
+	statement, arguments, err := query.NewTenantUpdateBuilder(renderer, TableName, strings.TrimSpace(value.TenantID)).
 		Set("status", value.Status).Set("result_json", string(value.ResultJSON)).Set("error_code", strings.TrimSpace(value.ErrorCode)).
 		Set("failure_class", failureClass).Set("expires_at", expiresAt).
 		Set("finished_at", completedAt).Set("updated_at", completedAt).
@@ -216,10 +216,10 @@ func CompleteLeased(ctx context.Context, execer Execer, renderer ormdialect.Rend
 	return rows == 1, err
 }
 
-func loadLeased(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, workspaceID string, predicate query.Predicate) (LeasedRecord, bool, error) {
-	statement, arguments, err := query.NewWorkspaceSelectBuilder(renderer, TableName, strings.TrimSpace(workspaceID)).
+func loadLeased(ctx context.Context, queryer Queryer, renderer ormdialect.Renderer, tenantID string, predicate query.Predicate) (LeasedRecord, bool, error) {
+	statement, arguments, err := query.NewTenantSelectBuilder(renderer, TableName, strings.TrimSpace(tenantID)).
 		Columns(
-			"id", "operation_id", "workspace_id", "action_key", "resource_type", "resource_id", "idempotency_key", "request_fingerprint",
+			"id", "operation_id", "tenant_id", "action_key", "resource_type", "resource_id", "idempotency_key", "request_fingerprint",
 			"requested_by", "status", "result_json", "lease_owner", "lease_expires_at", "fencing_token", "error_code",
 			"expires_at", "created_at", "updated_at",
 		).Where(predicate).Limit(1).Build()
@@ -230,7 +230,7 @@ func loadLeased(ctx context.Context, queryer Queryer, renderer ormdialect.Render
 	var resultJSON string
 	var leaseExpiresAt, expiresAt, createdAt, updatedAt int64
 	err = queryer.QueryRowContext(ctx, statement, arguments...).Scan(
-		&value.ID, &value.OperationID, &value.WorkspaceID, &value.ActionKey, &value.ResourceType, &value.ResourceID, &value.IdempotencyKey,
+		&value.ID, &value.OperationID, &value.TenantID, &value.ActionKey, &value.ResourceType, &value.ResourceID, &value.IdempotencyKey,
 		&value.RequestFingerprint, &value.RequestedBy, &value.Status, &resultJSON, &value.LeaseOwner, &leaseExpiresAt,
 		&value.FencingToken, &value.ErrorCode, &expiresAt, &createdAt, &updatedAt,
 	)

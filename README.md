@@ -7,7 +7,7 @@ Workflow, or other product-domain behavior.
 ## Packages
 
 - `apperror`: stable application error contracts and safe parameters.
-- `capacity`: bounded process-local admission control by workspace and use case.
+- `capacity`: bounded process-local admission control by tenant and use case.
 - `collection`: deterministic generic collection helpers.
 - `decimal`: exact, bounded decimal normalization and arithmetic shared by deterministic engines.
 - `definition`: canonical shared Definition contracts, `_definitions` / `_definition_versions` schema, and the SQL Store opened locally by each module or SaaS service.
@@ -19,7 +19,7 @@ Workflow, or other product-domain behavior.
 - `mutation`: storage mutation conflicts, transient failures, and transaction metrics.
 - `modulehttp`: deployment-neutral, host-enforced HTTP Adapter declarations for in-process modules.
 - `moduleinfo`: normalized active-module capabilities, deployment topology, HTTP, and persistence ownership.
-- `requestcontext`: the API request-ID alias of trace identity plus workspace, actor, execution, and OpenTelemetry span identity.
+- `requestcontext`: the API request-ID alias of trace identity plus tenant, actor, execution, and OpenTelemetry span identity.
 - `ratelimit`: storage-neutral decisions and a bounded process-local limiter.
 - `safehttp`: outbound HTTP destination validation with DNS and redirect enforcement.
 - `secrets`: secret providers, key rings, envelope encryption, and redaction.

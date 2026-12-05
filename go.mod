@@ -3,7 +3,7 @@ module github.com/domainry/domainry-foundation
 go 1.26.0
 
 require (
-	github.com/domainry/domainry-orm v0.1.34
+	github.com/domainry/domainry-orm v0.1.36
 	github.com/shopspring/decimal v1.4.0
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.45.0

@@ -21,10 +21,10 @@ func TestRequestContextNilAndBlankInputs(t *testing.T) {
 	if WithRequestID(nil, "request") != nil || WithRequestID(t.Context(), " ") == nil || RequestID(nil) != "" {
 		t.Fatal("request ID nil/blank contract changed")
 	}
-	if withString(nil, workspaceIDKey{}, "workspace") != nil || withString(t.Context(), workspaceIDKey{}, " ") == nil {
+	if withString(nil, tenantIDKey{}, "tenant") != nil || withString(t.Context(), tenantIDKey{}, " ") == nil {
 		t.Fatal("string context nil/blank contract changed")
 	}
-	if stringValue(nil, workspaceIDKey{}) != "" {
+	if stringValue(nil, tenantIDKey{}) != "" {
 		t.Fatal("nil string context returned a value")
 	}
 }
@@ -34,10 +34,10 @@ func TestRequestScopeAndTraceContextContract(t *testing.T) {
 	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
 	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID}))
 	ctx = WithRequestID(ctx, "must-not-diverge-from-trace")
-	ctx = WithWorkspaceID(ctx, "workspace-a")
+	ctx = WithTenantID(ctx, "tenant-a")
 	ctx = WithActorID(ctx, "user-a")
 	ctx = WithOwnerExecutionID(ctx, "outbox-1")
-	if WorkspaceID(ctx) != "workspace-a" || ActorID(ctx) != "user-a" || OwnerExecutionID(ctx) != "outbox-1" {
+	if TenantID(ctx) != "tenant-a" || ActorID(ctx) != "user-a" || OwnerExecutionID(ctx) != "outbox-1" {
 		t.Fatalf("unexpected request scope")
 	}
 	if TraceID(ctx) != traceID.String() || RequestID(ctx) != traceID.String() || SpanID(ctx) != spanID.String() {

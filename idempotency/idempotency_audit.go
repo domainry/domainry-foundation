@@ -10,7 +10,7 @@ import (
 // Keys and request fingerprints are hashed again before crossing into Audit so
 // operational evidence cannot be used to recover or replay a caller request.
 type AuditFacts struct {
-	WorkspaceID        string
+	TenantID           string
 	Scope              string
 	Key                string
 	RequestFingerprint string
@@ -20,7 +20,7 @@ type AuditFacts struct {
 
 func AuditMetadata(facts AuditFacts) map[string]any {
 	metadata := map[string]any{
-		"workspace_id":       strings.TrimSpace(facts.WorkspaceID),
+		"tenant_id":          strings.TrimSpace(facts.TenantID),
 		"idempotency_scope":  strings.TrimSpace(facts.Scope),
 		"idempotency_status": strings.TrimSpace(facts.Status),
 	}
@@ -51,12 +51,12 @@ func MergeAuditMetadata(metadata map[string]any, facts AuditFacts) map[string]an
 // decision. Unlike Audit metadata, fields are always present so log queries do
 // not need owner-specific fallbacks.
 func LogMetadata(facts AuditFacts, requestID string) map[string]any {
-	workspaceID := strings.TrimSpace(facts.WorkspaceID)
-	if workspaceID == "" {
-		workspaceID = "default"
+	tenantID := strings.TrimSpace(facts.TenantID)
+	if tenantID == "" {
+		tenantID = "default"
 	}
 	return map[string]any{
-		"workspace_id":         workspaceID,
+		"tenant_id":            tenantID,
 		"idempotency_scope":    strings.TrimSpace(facts.Scope),
 		"idempotency_key_hash": auditDigest(facts.Key),
 		"idempotency_status":   strings.TrimSpace(facts.Status),
