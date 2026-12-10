@@ -121,15 +121,16 @@ func (s *Store) LockCapacity(ctx context.Context, executor DBTX, identity Identi
 	}
 	insert, insertArgs, err := query.NewInsertBuilder(s.dialect, TableName).
 		Columns("owner", "scope_key", "checkpoint", "last_error", "updated_at").
-		Values(identity.Owner, identity.ScopeKey, int64(1), "", now).Build()
+		Values(identity.Owner, identity.ScopeKey, int64(0), "", now).
+		OnConflictDoNothing("owner", "scope_key").Build()
 	if err != nil {
 		return err
 	}
-	if _, err = executor.ExecContext(ctx, insert, insertArgs...); err == nil {
-		return nil
+	if _, err = executor.ExecContext(ctx, insert, insertArgs...); err != nil {
+		return err
 	}
-	result, retryErr := executor.ExecContext(ctx, update, updateArgs...)
-	if retryErr != nil {
+	result, err = executor.ExecContext(ctx, update, updateArgs...)
+	if err != nil {
 		return err
 	}
 	changed, rowsErr := result.RowsAffected()
